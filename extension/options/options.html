@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>双语镜 · 设置</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="head">
+        <img src="../icons/icon48.png" width="38" height="38" alt="" />
+        <div>
+          <h1>双语镜</h1>
+          <p>点一下工具栏图标，把英文网页读成双语。</p>
+        </div>
+      </header>
+
+      <form id="settings-form" class="card" novalidate>
+        <div id="api-key-group" class="field">
+          <div class="label-row">
+            <label for="api-key">DeepSeek API Key</label>
+            <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">获取 Key ↗</a>
+          </div>
+          <div class="input-row">
+            <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
+            <button id="toggle-key" class="reveal" type="button" aria-label="显示 API Key">显示</button>
+          </div>
+          <p class="hint">只保存在这台电脑，只有翻译请求会用到它。</p>
+        </div>
+
+        <div class="field">
+          <label for="target-lang">翻译成</label>
+          <select id="target-lang"></select>
+        </div>
+
+        <div class="toggles">
+          <label class="toggle-row" for="selection-enabled">
+            <span>划词翻译</span>
+            <small>选中文字后出现一个小按钮</small>
+            <input id="selection-enabled" class="switch" type="checkbox" role="switch" />
+          </label>
+          <label class="toggle-row" for="subtitle-enabled">
+            <span>视频双语字幕</span>
+            <small>只翻译视频已有字幕，不做语音识别</small>
+            <input id="subtitle-enabled" class="switch" type="checkbox" role="switch" />
+          </label>
+        </div>
+
+        <details id="advanced" class="advanced">
+          <summary>高级设置</summary>
+          <div class="advanced-body">
+            <div class="field compact">
+              <label for="provider-mode">连接方式</label>
+              <select id="provider-mode">
+                <option value="direct">DeepSeek 直连</option>
+                <option value="backend">自建后台代理</option>
+              </select>
+            </div>
+
+            <div id="model-group" class="field compact">
+              <label for="model">模型</label>
+              <input id="model" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-chat" />
+            </div>
+
+            <div id="backend-group" hidden>
+              <div class="field compact">
+                <label for="backend-url">后台地址</label>
+                <input id="backend-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8787" />
+              </div>
+              <div class="field compact">
+                <label for="backend-token">访问令牌 <span>可选</span></label>
+                <input id="backend-token" type="password" autocomplete="off" spellcheck="false" placeholder="后台的 ACCESS_TOKEN" />
+              </div>
+              <p class="hint">后台会代为持有 DeepSeek Key。项目附带 <code>backend/</code> 简易代理。</p>
+            </div>
+          </div>
+        </details>
+
+        <div class="actions">
+          <button id="save-button" class="primary" type="submit">保存设置</button>
+          <button id="test-button" class="secondary" type="button">测试连接</button>
+        </div>
+        <p id="status" class="status" role="status" aria-live="polite" data-tone="idle"></p>
+      </form>
+
+      <footer class="foot">
+        <p>设置只保存在这台电脑。点击浏览器工具栏里的「双语镜」图标即可翻译当前页面，再点一次恢复原文。</p>
+      </footer>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

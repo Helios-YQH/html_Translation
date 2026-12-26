@@ -1,0 +1,268 @@
+import { callProvider, serializeError } from "./deepseek.js";
+import { translateTexts } from "./engine.js";
+import { clearCache, getCacheCount } from "./cache.js";
+import { getUsage, resetUsage } from "./usage.js";
+import { getSettings, isConfigured, settingsIssue } from "../shared/settings.js";
+
+const MENU_SELECTION = "blt-translate-selection";
+const MENU_PAGE = "blt-toggle-page";
+const MENU_SETTINGS = "blt-open-settings";
+
+/* ------------------------------------------------------------------ */
+/* Context menus                                                       */
+/* ------------------------------------------------------------------ */
+
+function setupContextMenus() {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create(
+      {
+        id: MENU_SELECTION,
+        title: "用双语镜翻译：“%s”",
+        contexts: ["selection"]
+      },
+      () => void chrome.runtime.lastError
+    );
+    chrome.contextMenus.create(
+      {
+        id: MENU_PAGE,
+        title: "双语镜：翻译 / 恢复当前页面",
+        contexts: ["page"]
+      },
+      () => void chrome.runtime.lastError
+    );
+    chrome.contextMenus.create(
+      {
+        id: MENU_SETTINGS,
+        title: "双语镜：设置…",
+        contexts: ["action"]
+      },
+      () => void chrome.runtime.lastError
+    );
+  });
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  setupContextMenus();
+});
+
+/* ------------------------------------------------------------------ */
+/* Tab helpers                                                         */
+/* ------------------------------------------------------------------ */
+
+async function injectContentScript(tabId) {
+  try {
+    await chrome.scripting.insertCSS({
+      target: { tabId },
+      files: ["content/content.css"]
+    });
+  } catch {
+    // CSS may already be present; executeScript below decides success.
+  }
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ["content/content.js"]
+  });
+}
+
+/**
+ * Send a message to a tab, injecting the content script if the tab was open
+ * before the extension was installed/reloaded.
+ */
+async function sendToTab(tabId, message) {
+  try {
+    return await chrome.tabs.sendMessage(tabId, message);
+  } catch {
+    await injectContentScript(tabId);
+    return chrome.tabs.sendMessage(tabId, message);
+  }
+}
+
+const BADGE_COLOR = {
+  active: "#2563EB",
+  done: "#0F766E",
+  error: "#DC2626"
+};
+
+async function setBadge(tabId, text, color) {
+  if (!tabId) return;
+  try {
+    await chrome.action.setBadgeText({ tabId, text });
+    if (text) {
+      await chrome.action.setBadgeBackgroundColor({ tabId, color });
+      await chrome.action.setBadgeTextColor?.({ tabId, color: "#FFFFFF" });
+    }
+  } catch {
+    // Badge is a cosmetic enhancement; never let it break translation.
+  }
+}
+
+async function clearBadge(tabId) {
+  await setBadge(tabId, "", BADGE_COLOR.active);
+}
+
+async function updateBadgeForState(tabId, state) {
+  if (!tabId) return;
+  if (!state || !state.active) {
+    await clearBadge(tabId);
+    return;
+  }
+  if (state.status === "translating") {
+    await setBadge(tabId, "译", BADGE_COLOR.active);
+  } else if (state.status === "error") {
+    await setBadge(tabId, "!", BADGE_COLOR.error);
+  } else if (state.status === "done") {
+    await setBadge(tabId, "✓", BADGE_COLOR.done);
+  } else {
+    await clearBadge(tabId);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Commands and context menu clicks                                    */
+/* ------------------------------------------------------------------ */
+
+chrome.commands.onCommand.addListener(async (command) => {
+  if (command !== "toggle-page-translation") return;
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) return;
+    await sendToTab(tab.id, { type: "TOGGLE_PAGE_TRANSLATION" });
+  } catch {
+    // Restricted pages (edge://, extension stores) cannot be scripted.
+  }
+});
+
+chrome.action.onClicked.addListener((tab) => {
+  void handleActionClick(tab);
+});
+
+/**
+ * The toolbar icon is intentionally the entire "one-click" UX: there is no
+ * popup/dashboard. Clicking it toggles the bilingual translation of the
+ * active page. If no API key has been configured yet, open the small setup
+ * page instead so the first click is still useful.
+ */
+async function handleActionClick(tab) {
+  if (!tab?.id) return;
+  try {
+    const settings = await getSettings();
+    if (!isConfigured(settings)) {
+      await chrome.runtime.openOptionsPage();
+      return;
+    }
+    await sendToTab(tab.id, { type: "TOGGLE_PAGE_TRANSLATION" });
+  } catch {
+    await setBadge(tab.id, "!", BADGE_COLOR.error);
+  }
+}
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === MENU_SETTINGS) {
+    void chrome.runtime.openOptionsPage();
+    return;
+  }
+  if (!tab?.id) return;
+  if (info.menuItemId === MENU_SELECTION) {
+    const text = String(info.selectionText || "").trim();
+    if (!text) return;
+    sendToTab(tab.id, { type: "SHOW_SELECTION_TRANSLATION", text }).catch(() => {
+      void setBadge(tab.id, "!", BADGE_COLOR.error);
+    });
+  } else if (info.menuItemId === MENU_PAGE) {
+    sendToTab(tab.id, { type: "TOGGLE_PAGE_TRANSLATION" }).catch(() => {
+      void setBadge(tab.id, "!", BADGE_COLOR.error);
+    });
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Badge lifecycle                                                     */
+/* ------------------------------------------------------------------ */
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.status === "loading") {
+    void clearBadge(tabId);
+  }
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void clearBadge(tabId);
+});
+
+/* ------------------------------------------------------------------ */
+/* Message handlers                                                    */
+/* ------------------------------------------------------------------ */
+
+async function testConnection() {
+  const settings = await getSettings();
+  const issue = settingsIssue(settings);
+  if (issue) {
+    const code = settings.providerMode === "backend" ? "MISSING_BACKEND_URL" : "MISSING_API_KEY";
+    return { ok: false, error: { code, message: issue } };
+  }
+  const sample = "The quick brown fox jumps over the lazy dog.";
+  try {
+    const result = await callProvider(settings, [sample], settings.targetLang);
+    return {
+      ok: true,
+      sample: result.translations[0],
+      usage: result.usage
+    };
+  } catch (error) {
+    return { ok: false, error: serializeError(error) };
+  }
+}
+
+const handlers = {
+  async TRANSLATE(message) {
+    const result = await translateTexts(message.texts, message.targetLang, {
+      trigger: message.trigger || "unknown"
+    });
+    return { ok: true, translations: result.translations, meta: result.meta };
+  },
+  async TEST_CONNECTION() {
+    return testConnection();
+  },
+  async GET_USAGE() {
+    const [usage, cacheEntries] = await Promise.all([
+      getUsage(),
+      getCacheCount().catch(() => 0)
+    ]);
+    return { ok: true, usage, cacheEntries };
+  },
+  async RESET_USAGE() {
+    const usage = await resetUsage();
+    return { ok: true, usage };
+  },
+  async CLEAR_CACHE() {
+    await clearCache();
+    return { ok: true };
+  },
+  async OPEN_OPTIONS() {
+    await chrome.runtime.openOptionsPage();
+    return { ok: true };
+  },
+  async PAGE_PROGRESS(message, sender) {
+    await updateBadgeForState(sender.tab?.id, message.state);
+    return { ok: true };
+  }
+};
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || typeof message.type !== "string") return false;
+
+  if (message.type === "PING") {
+    sendResponse({ ok: true, version: chrome.runtime.getManifest().version });
+    return false;
+  }
+
+  const handler = handlers[message.type];
+  if (!handler) return false;
+
+  Promise.resolve(handler(message, sender))
+    .then((response) => sendResponse(response))
+    .catch((error) => sendResponse({ ok: false, error: serializeError(error) }));
+  return true;
+});
+
+export { isConfigured, settingsIssue };

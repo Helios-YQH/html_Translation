@@ -1,0 +1,25 @@
+{
+  "name": "bilingual-lens",
+  "version": "1.2.0",
+  "private": true,
+  "description": "双语镜 — Edge/Chromium 双语网页、划词与视频字幕翻译扩展（DeepSeek）",
+  "scripts": {
+    "test": "node --test tests/unit/*.test.mjs",
+    "test:e2e": "node tests/e2e/extension.e2e.mjs",
+    "test:live": "node tests/live-smoke.mjs",
+    "backend": "node backend/server.mjs",
+    "package": "python scripts/package.py",
+    "icons": "python scripts/make_icons.py"
+  },
+  "keywords": [
+    "edge-extension",
+    "translation",
+    "deepseek",
+    "bilingual"
+  ],
+  "license": "UNLICENSED",
+  "type": "module",
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

@@ -1,0 +1,82 @@
+/*
+ * Page-facing styles. Every selector is namespaced so hosts' own styles are
+ * left alone. Shadow DOM widgets carry their own CSS inside content.js.
+ */
+
+[data-blt-translation="1"] {
+  display: block !important;
+  box-sizing: border-box !important;
+  width: auto !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit !important;
+  opacity: inherit !important;
+  font-family: inherit !important;
+  font-size: inherit !important;
+  font-style: inherit !important;
+  font-weight: inherit !important;
+  font-variant: inherit !important;
+  font-stretch: inherit !important;
+  font-synthesis: inherit !important;
+  line-height: inherit !important;
+  letter-spacing: inherit !important;
+  word-spacing: inherit !important;
+  text-align: inherit !important;
+  text-indent: inherit !important;
+  text-decoration: inherit !important;
+  text-transform: inherit !important;
+  text-shadow: inherit !important;
+  -webkit-text-fill-color: inherit !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+  float: none !important;
+  position: static !important;
+  transform: none !important;
+  filter: none !important;
+  clip-path: none !important;
+  mix-blend-mode: normal !important;
+  pointer-events: auto !important;
+  user-select: text !important;
+}
+
+[data-blt-translation="1"]::before,
+[data-blt-translation="1"]::after {
+  content: none !important;
+  display: none !important;
+}
+
+/*
+ * While subtitle overlays are active we hide the browser's native cue box and
+ * draw the bilingual version ourselves. The track remains in "showing" mode so
+ * host-player caption toggles keep working normally.
+ */
+html video.blt-captions-active::cue {
+  color: transparent !important;
+  background-color: transparent !important;
+  background: transparent !important;
+  text-shadow: none !important;
+  text-decoration-color: transparent !important;
+  -webkit-text-stroke: 0 !important;
+}
+
+html video.blt-captions-active::-webkit-media-text-track-container {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+/*
+ * YouTube renders captions itself rather than through native text tracks.
+ * When our YouTube adapter is driving an overlay, hide its caption layer.
+ */
+html[data-blt-yt-captions="1"] .ytp-caption-window-container {
+  visibility: hidden !important;
+}

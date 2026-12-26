@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Video with existing captions — Fixture</title>
+    <style>
+      body { margin: 0; background: #111820; color: #e5edf6; font: 16px/1.6 "Segoe UI", Arial, sans-serif; }
+      main { width: min(900px, 92vw); margin: 48px auto; }
+      h1 { font-size: 24px; font-weight: 600; }
+      .player { width: 640px; max-width: 100%; border-radius: 12px; overflow: hidden; background: #0a1018; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); }
+      video { display: block; width: 100%; height: auto; }
+      p { color: #a9b6c4; font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>A short video that already has captions</h1>
+      <div class="player">
+        <video id="video" controls muted preload="auto" width="640" height="360">
+          <source src="sample.mp4" type="video/mp4" />
+          <track kind="subtitles" src="sample.vtt" srclang="en" label="English" default />
+        </video>
+      </div>
+      <p>The WebVTT track is already attached. The extension should render bilingual subtitles only after captions are enabled/available.</p>
+    </main>
+  </body>
+</html>

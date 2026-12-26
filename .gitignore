@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+!.env.example
+dist/
+test-results/
+playwright-report/
+.DS_Store
+*.log
+
+# Local reference artifacts (not part of the extension source)
+屏幕录制*.mp4
+extension.zip
