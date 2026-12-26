@@ -35,16 +35,60 @@
         </div>
 
         <div class="toggles">
-          <label class="toggle-row" for="selection-enabled">
+          <div class="toggle-row select-row">
             <span>划词翻译</span>
-            <small>选中文字后出现一个小按钮</small>
-            <input id="selection-enabled" class="switch" type="checkbox" role="switch" />
-          </label>
+            <small>选中文字后怎样触发翻译</small>
+            <select id="selection-trigger" class="row-select">
+              <option value="off">关闭</option>
+              <option value="direct">直接翻译</option>
+              <option value="icon">显示图标</option>
+              <option value="ctrl">按 Ctrl</option>
+              <option value="alt">按 Alt / Option</option>
+              <option value="shift">按 Shift</option>
+            </select>
+          </div>
+          <div class="toggle-row select-row">
+            <span>悬停翻译</span>
+            <small>鼠标悬停在文本上时显示译文（停留约半秒）</small>
+            <select id="hover-translate" class="row-select">
+              <option value="off">关闭</option>
+              <option value="direct">直接翻译</option>
+              <option value="ctrl">按住 Ctrl</option>
+              <option value="alt">按住 Alt</option>
+              <option value="shift">按住 Shift</option>
+            </select>
+          </div>
           <label class="toggle-row" for="subtitle-enabled">
             <span>视频双语字幕</span>
             <small>只翻译视频已有字幕，不做语音识别</small>
             <input id="subtitle-enabled" class="switch" type="checkbox" role="switch" />
           </label>
+        </div>
+
+        <div class="field">
+          <label for="display-mode">页面显示方式</label>
+          <select id="display-mode">
+            <option value="bilingual">双语对照</option>
+            <option value="only">仅译文</option>
+            <option value="smart">智能处理</option>
+          </select>
+          <p id="display-mode-hint" class="hint"></p>
+        </div>
+
+        <div id="smart-settings" class="smart-settings" hidden>
+          <div class="field compact">
+            <label for="smart-threshold">短文本阈值（字符数）</label>
+            <input id="smart-threshold" type="number" min="1" max="500" step="1" />
+            <p class="hint">字数不超过该值的文本算作短文本。默认 15，与椰子翻译的默认值一致。</p>
+          </div>
+          <div class="field compact">
+            <label for="smart-short-mode">短文本的处理方式</label>
+            <select id="smart-short-mode">
+              <option value="original">保持原文</option>
+              <option value="translate">只显示译文</option>
+            </select>
+            <p class="hint">智能处理下，超过阈值的文本仍显示双语对照。</p>
+          </div>
         </div>
 
         <details id="advanced" class="advanced">
@@ -84,8 +128,29 @@
         <p id="status" class="status" role="status" aria-live="polite" data-tone="idle"></p>
       </form>
 
+      <section class="card side-card">
+        <h2>自动翻译规则</h2>
+        <p class="hint">在工具栏弹窗的「自动翻译」中，可以为当前网站或当前语言设置规则。下面列出已经保存的规则，可单独移除。</p>
+        <div id="auto-rules" class="rules"></div>
+      </section>
+
+      <section class="card side-card shortcuts-card">
+        <h2>快捷键</h2>
+        <div class="shortcut-row">
+          <span>翻译 / 恢复当前页面</span>
+          <kbd id="shortcut-toggle">读取中…</kbd>
+        </div>
+        <div class="shortcut-row">
+          <span>补译当前页面</span>
+          <kbd id="shortcut-rescan">读取中…</kbd>
+        </div>
+        <button id="manage-shortcuts" class="secondary shortcut-button" type="button">在 Edge 中修改快捷键</button>
+        <p class="hint">快捷键保存在浏览器里，可改成你习惯的组合；不再使用双击 Ctrl，避免和 Edge 的图片缩放冲突。</p>
+      </section>
+
       <footer class="foot">
         <p>设置只保存在这台电脑。点击浏览器工具栏里的「双语镜」图标即可翻译当前页面，再点一次恢复原文。</p>
+        <p>翻译后如果又出现了新的内容（悬停浮窗、展开的菜单等），使用「补译当前页面」快捷键即可补译。</p>
       </footer>
     </main>
     <script type="module" src="options.js"></script>

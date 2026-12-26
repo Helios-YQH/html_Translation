@@ -146,6 +146,7 @@ label span {
 input[type="text"],
 input[type="password"],
 input[type="url"],
+input[type="number"],
 select {
   display: block;
   width: 100%;
@@ -435,6 +436,133 @@ select:focus {
 
 .foot p {
   margin: 0;
+}
+
+.toggle-row.select-row {
+  cursor: default;
+}
+
+.row-select {
+  flex: 0 0 auto;
+  width: 152px;
+  height: 32px !important;
+  margin-left: auto;
+  padding: 0 28px 0 9px !important;
+  border-radius: 8px !important;
+  background-color: #f8fafc;
+  font-size: 11.5px !important;
+}
+
+.row-select:hover {
+  background-color: #f1f5f9;
+}
+
+.smart-settings {
+  margin: -3px 0 16px;
+  padding: 13px 13px 2px;
+  border: 1px solid #e8f0f5;
+  border-radius: 10px;
+  background: #f8fbfd;
+}
+
+.side-card {
+  margin-top: 14px;
+  padding: 18px 20px 16px;
+}
+
+.side-card h2 {
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.side-card .hint {
+  margin: 4px 0 10px;
+}
+
+.rules-empty {
+  margin: 8px 0 3px;
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.rule-group {
+  margin-top: 10px;
+}
+
+.rule-group-title {
+  margin-bottom: 5px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rule-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  padding: 0 0 0 9px;
+  border: 1px solid #eef2f7;
+  border-radius: 8px;
+  background: #fbfdff;
+  margin-bottom: 5px;
+}
+
+.rule-value {
+  min-width: 0;
+  color: #334155;
+  font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.rule-remove {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #b91c1c;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.rule-remove:hover {
+  background: #fef2f2;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 33px;
+  border-bottom: 1px solid #eef2f7;
+  color: #475569;
+  font-size: 12px;
+}
+
+.shortcut-row kbd {
+  padding: 1px 8px;
+  border: 1px solid #e2e8f0;
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #334155;
+  font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.shortcut-button {
+  height: 32px;
+  margin-top: 12px;
+  padding: 0 12px;
+  font-size: 11.5px;
 }
 
 @media (max-width: 480px) {

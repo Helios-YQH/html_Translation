@@ -2,7 +2,7 @@ import { DEFAULT_LANGUAGE } from "./languages.js";
 
 export const SETTINGS_KEY = "settings";
 export const CACHE_VERSION = "v1";
-export const PROMPT_VERSION = "blt-v2-math";
+export const PROMPT_VERSION = "blt-v3-math-placeholder";
 export const DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 export const DEFAULT_MODEL = "deepseek-chat";
 export const OPEN_OPTIONS_MESSAGE = "OPEN_OPTIONS";
@@ -10,7 +10,15 @@ export const OPEN_OPTIONS_MESSAGE = "OPEN_OPTIONS";
 export const DEFAULT_SETTINGS = Object.freeze({
   targetLang: DEFAULT_LANGUAGE,
   selectionEnabled: true,
+  selectionTrigger: "icon", // "off" | "direct" | "icon" | "ctrl" | "alt" | "shift"
+  hoverTranslate: "off", // "off" | "direct" | "ctrl" | "alt" | "shift"
   subtitleEnabled: true,
+  displayMode: "bilingual", // "bilingual" | "only" | "smart"
+  smartThreshold: 15, // smart mode: text length at or below this is "short"
+  smartShortMode: "original", // smart mode short text: "original" | "translate"
+  autoTranslateSites: [], // hostnames where a page is translated automatically
+  neverTranslateSites: [], // hostnames excluded from automatic translation
+  autoTranslateLanguages: [], // source languages (e.g. "en") translated automatically
   providerMode: "direct", // "direct" = 浏览器直连 DeepSeek；"backend" = 自建代理
   apiKey: "",
   model: DEFAULT_MODEL,
@@ -22,7 +30,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
 export async function getSettings() {
   const stored = await chrome.storage.local.get(SETTINGS_KEY);
   const saved = stored[SETTINGS_KEY] || {};
-  return { ...DEFAULT_SETTINGS, ...saved };
+  const merged = { ...DEFAULT_SETTINGS, ...saved };
+  // Migrate the old boolean "划词翻译" switch to trigger modes.
+  if (saved.selectionTrigger === undefined && saved.selectionEnabled === false) {
+    merged.selectionTrigger = "off";
+  }
+  return merged;
 }
 
 /** Save a partial settings update and return the complete resulting settings. */

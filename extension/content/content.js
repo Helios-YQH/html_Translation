@@ -30,7 +30,15 @@
   const DEFAULT_SETTINGS = Object.freeze({
     targetLang: "zh-CN",
     selectionEnabled: true,
+    selectionTrigger: "icon", // "off" | "direct" | "icon" | "ctrl" | "alt" | "shift"
+    hoverTranslate: "off", // "off" | "direct" | "ctrl" | "alt" | "shift"
     subtitleEnabled: true,
+    displayMode: "bilingual",
+    smartThreshold: 15,
+    smartShortMode: "original",
+    autoTranslateSites: [],
+    neverTranslateSites: [],
+    autoTranslateLanguages: [],
     providerMode: "direct",
     apiKey: "",
     model: "deepseek-chat",
@@ -60,7 +68,12 @@
   async function loadSettings() {
     try {
       const stored = await chrome.storage.local.get("settings");
-      settings = { ...DEFAULT_SETTINGS, ...(stored.settings || {}) };
+      const saved = stored.settings || {};
+      settings = { ...DEFAULT_SETTINGS, ...saved };
+      // Migrate the old boolean "划词翻译" switch to trigger modes.
+      if (saved.selectionTrigger === undefined && saved.selectionEnabled === false) {
+        settings.selectionTrigger = "off";
+      }
     } catch {
       settings = { ...DEFAULT_SETTINGS };
     }
@@ -838,7 +851,7 @@
   }
 
   function showSelectionTrigger(info) {
-    if (!settings.selectionEnabled || !isConfigured(settings)) {
+    if (!isConfigured(settings)) {
       hideSelectionTrigger();
       return;
     }
@@ -866,16 +879,41 @@
     trigger.hidden = false;
   }
 
-  function scheduleSelectionUi() {
+  function normalizeSelectionTrigger(value) {
+    return ["off", "direct", "icon", "ctrl", "alt", "shift"].includes(value) ? value : "icon";
+  }
+
+  function selectionModifierSatisfied(event, mode) {
+    if (mode === "ctrl") return Boolean(event?.ctrlKey);
+    if (mode === "alt") return Boolean(event?.altKey);
+    if (mode === "shift") return Boolean(event?.shiftKey);
+    return true;
+  }
+
+  function scheduleSelectionUi(event) {
     clearTimeout(selectionCheckTimer);
     selectionCheckTimer = window.setTimeout(() => {
+      const mode = normalizeSelectionTrigger(settings.selectionTrigger);
+      if (mode === "off") {
+        hideSelectionTrigger();
+        return;
+      }
       const info = getSelectionInfo();
       if (!info) {
         hideSelectionTrigger();
         return;
       }
       lastSelectionInfo = info;
-      showSelectionTrigger(info);
+      if (mode === "icon") {
+        showSelectionTrigger(info);
+      } else if (mode === "direct" || selectionModifierSatisfied(event, mode)) {
+        // "直接翻译" or a held modifier triggers translation immediately
+        // instead of showing the little button.
+        hideSelectionTrigger();
+        openSelectionCard(info);
+      } else {
+        hideSelectionTrigger();
+      }
     }, 15);
   }
 
@@ -947,7 +985,7 @@
       const response = await translateViaBackground(
         [text],
         selectionState?.targetLang || settings.targetLang,
-        "selection"
+        selectionState?.origin === "hover" ? "hover" : "selection"
       );
       if (!selectionState || seq !== selectionRequestSeq || selectionState.seq !== seq) return;
       const translated = String(response.translations[0] || "").trim();
@@ -964,7 +1002,7 @@
     }
   }
 
-  function openSelectionCard(info) {
+  function openSelectionCard(info, origin = "selection") {
     hideSelectionTrigger();
     lastSelectionInfo = info;
     const shadow = ensureUi();
@@ -975,6 +1013,7 @@
       info,
       seq,
       targetLang,
+      origin,
       translation: "",
       status: "loading"
     };
@@ -1070,7 +1109,7 @@
   function onDocumentMouseUp(event) {
     if (event.button !== 0) return;
     if (eventInsideUi(event)) return;
-    scheduleSelectionUi();
+    scheduleSelectionUi(event);
   }
 
   function onDocumentKeyUp(event) {
@@ -1081,7 +1120,7 @@
       key.startsWith("Arrow") ||
       ["End", "Home", "PageUp", "PageDown"].includes(key) ||
       ((event.ctrlKey || event.metaKey) && key.toLowerCase() === "a");
-    if (selectionKey) scheduleSelectionUi();
+    if (selectionKey) scheduleSelectionUi(event);
   }
 
   function onDocumentPointerDown(event) {
@@ -1106,15 +1145,122 @@
     "scroll",
     () => {
       if (selectionTriggerInfo) hideSelectionTrigger();
+      if (selectionState?.origin === "hover" || hoverState.block) hideHoverCard();
     },
     true
   );
   window.addEventListener("resize", () => {
     hideSelectionTrigger();
+    if (selectionState?.origin === "hover" || hoverState.block) hideHoverCard();
     if (selectionState) positionSelectionCard(selectionState.info.rect);
     applyFabPosition();
   });
-  window.addEventListener("blur", () => hideSelectionTrigger());
+  window.addEventListener("blur", () => {
+    hideSelectionTrigger();
+    hideHoverCard();
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* Hover translation                                                   */
+  /* ------------------------------------------------------------------ */
+
+  const HOVER_DELAY_MS = 450;
+  const hoverState = { block: null, timer: 0, x: 0, y: 0 };
+
+  function normalizeHoverTrigger(value) {
+    return ["off", "direct", "ctrl", "alt", "shift"].includes(value) ? value : "off";
+  }
+
+  function hoverModifierSatisfied(event, mode) {
+    if (mode === "ctrl") return Boolean(event?.ctrlKey);
+    if (mode === "alt") return Boolean(event?.altKey);
+    if (mode === "shift") return Boolean(event?.shiftKey);
+    return true;
+  }
+
+  function clearHoverTimer() {
+    if (hoverState.timer) clearTimeout(hoverState.timer);
+    hoverState.timer = 0;
+  }
+
+  function hideHoverCard() {
+    clearHoverTimer();
+    hoverState.block = null;
+    if (selectionState && selectionState.origin === "hover") hideSelectionCard();
+  }
+
+  function hoverBlockFromTarget(target) {
+    let element = target && target.nodeType === Node.ELEMENT_NODE ? target : target?.parentElement;
+    while (element && element !== document.body && element !== document.documentElement) {
+      if (element.matches?.(PAGE_SKIP_SELECTOR)) return null;
+      const display = getComputedStyle(element).display;
+      if (isBlockLevelDisplay(display)) {
+        if (display === "flex" || display === "inline-flex" || display === "grid" || display === "inline-grid") {
+          return null;
+        }
+        if (element.matches(MATH_SELECTOR)) return null;
+        if (hasBlockLevelChild(element, new WeakMap())) return null;
+        return element;
+      }
+      element = element.parentElement;
+    }
+    return null;
+  }
+
+  function onHoverMove(event) {
+    if (event.buttons) return;
+    if (eventInsideUi(event)) return;
+    const mode = normalizeHoverTrigger(settings.hoverTranslate);
+    if (mode === "off" || !isConfigured(settings) || !hoverModifierSatisfied(event, mode)) {
+      if (selectionState?.origin === "hover" || hoverState.block) hideHoverCard();
+      return;
+    }
+    const block = hoverBlockFromTarget(event.target);
+    if (!block) {
+      if (selectionState?.origin === "hover" || hoverState.block) hideHoverCard();
+      return;
+    }
+    if (hoverState.block === block) return;
+    clearHoverTimer();
+    if (selectionState?.origin === "hover") hideSelectionCard();
+    hoverState.block = block;
+    hoverState.x = event.clientX;
+    hoverState.y = event.clientY;
+    hoverState.timer = window.setTimeout(() => {
+      hoverState.timer = 0;
+      const activeBlock = hoverState.block;
+      if (!activeBlock || !activeBlock.isConnected) return;
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed) return;
+      const content = extractBlockContent(activeBlock);
+      const text = content.text.replace(/\[\[MATH_\d+\]\]/g, "[公式]");
+      if (text.length < 2 || text.length > MAX_SELECTION_CHARS || !/\p{L}/u.test(text)) return;
+      const x = hoverState.x;
+      const y = hoverState.y;
+      openSelectionCard(
+        {
+          text,
+          rect: { left: x, top: y, right: x + 2, bottom: y + 2, width: 2, height: 2 }
+        },
+        "hover"
+      );
+    }, HOVER_DELAY_MS);
+  }
+
+  document.addEventListener("mousemove", onHoverMove, { capture: true, passive: true });
+  document.addEventListener(
+    "keyup",
+    (event) => {
+      const mode = normalizeHoverTrigger(settings.hoverTranslate);
+      if (mode === "ctrl" || mode === "alt" || mode === "shift") {
+        if (!hoverModifierSatisfied(event, mode) && (selectionState?.origin === "hover" || hoverState.block)) {
+          hideHoverCard();
+        }
+      }
+    },
+    true
+  );
+  document.addEventListener("mouseleave", () => hideHoverCard(), true);
 
   // Initialise listeners on the card buttons now only when the UI is created.
   // The handlers reference the functions above, which are hoisted.
@@ -1149,7 +1295,6 @@
     "[translate='no']",
     ".notranslate",
     "[aria-hidden='true']",
-    "[role='button']",
     "[role='textbox']",
     "[data-blt-translation]",
     "[data-blt-state]",
@@ -1208,37 +1353,25 @@
     ".MathJax_Display"
   ].join(",");
 
+  // Wikipedia's MathJax integration copies the original MathML into a
+  // visually hidden accessibility wrapper and renders a separate visible
+  // <mjx-container> next to it. The wrapper computes to display:block in
+  // several skins (it is clipped to 1px instead), so it has to be ignored when
+  // deciding whether a paragraph contains block-level children. The visible
+  // <mjx-container> is the formula we keep.
+  const MATH_SOURCE_SELECTOR = ".mwe-math-mathml-a11y";
+
   function isMathElement(element) {
     return Boolean(element?.matches?.(MATH_SELECTOR));
-  }
-
-  function isDisplayMath(element) {
-    if (!element) return false;
-    if (element.matches?.(".mwe-math-element-block, .mwe-math-mathml-display, .katex-display, .MathJax_Display")) {
-      return true;
-    }
-    if (element.tagName === "MATH" && element.getAttribute("display") === "block") return true;
-    if (element.tagName === "MJX-CONTAINER" && element.getAttribute("display") === "true") return true;
-    const blockDisplay = (value) =>
-      value === "block" || value === "flex" || value === "grid" || value === "table" || /^block\s/.test(value);
-    if (blockDisplay(getComputedStyle(element).display || "")) return true;
-    if (element.tagName !== "MATH") {
-      const nestedMath = element.querySelector("math");
-      if (nestedMath && blockDisplay(getComputedStyle(nestedMath).display || "")) return true;
-      if (nestedMath && nestedMath.getAttribute("display") === "block") return true;
-      const image = element.querySelector("img");
-      if (image && blockDisplay(getComputedStyle(image).display || "")) return true;
-    }
-    return false;
   }
 
   /**
    * Build the text sent to the model for one block.
    *
-   * Inline math is replaced by [[MATH_n]] placeholders so the model keeps its
-   * position and we can reinsert a DOM clone of the original formula in the
-   * translation. Display math (a formula standing alone on its own line) is
-   * omitted from the source text and is never translated or duplicated.
+   * Every formula (inline or standing on its own line) is replaced by a
+   * [[MATH_n]] placeholder so the model keeps its position. The translation
+   * renders each placeholder as the literal text "[公式]" instead of trying to
+   * clone MathJax's rendered DOM into the translated sentence.
    */
   function extractBlockContent(root) {
     const parts = [];
@@ -1252,11 +1385,8 @@
       if (node.nodeType !== Node.ELEMENT_NODE) return;
       const el = node;
       if (el.matches("[data-blt-translation], bilingual-lens-ui, bilingual-lens-captions")) return;
+      if (el.matches(MATH_SOURCE_SELECTOR)) return;
       if (isMathElement(el)) {
-        if (isDisplayMath(el)) {
-          parts.push(" ");
-          return;
-        }
         mathIndex += 1;
         const token = `[[MATH_${mathIndex}]]`;
         math.push({ token, element: el });
@@ -1301,6 +1431,9 @@
   function hasBlockLevelChild(element, displayCache) {
     for (const child of element.children) {
       if (child.matches(PAGE_SKIP_SELECTOR)) continue;
+      // MathJax's hidden MathML source must not count as a block-level child;
+      // otherwise every Wikipedia paragraph containing a formula is skipped.
+      if (child.matches(MATH_SOURCE_SELECTOR)) continue;
       // Math wrappers can compute to display:block (and display:block math).
       // They are handled as formula placeholders, not as separate text blocks.
       if (isMathElement(child)) continue;
@@ -1314,6 +1447,64 @@
       if (isBlockLevelDisplay(display) && child.getClientRects().length > 0) return true;
     }
     return false;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Display mode + auto-translate rules                                 */
+  /* ------------------------------------------------------------------ */
+
+  function normalizeDisplayMode(value) {
+    return value === "only" || value === "smart" ? value : "bilingual";
+  }
+
+  function normalizeSmartShortMode(value) {
+    return value === "translate" ? "translate" : "original";
+  }
+
+  function normalizeSmartThreshold(value) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return 15;
+    return Math.min(500, Math.max(1, Math.round(numeric)));
+  }
+
+  /** Length as the reader sees it: formula placeholders do not count as text. */
+  function visibleTextLength(text) {
+    return text.replace(/\[\[MATH_\d+\]\]/g, " ").replace(/\s+/g, " ").trim().length;
+  }
+
+  function siteMatchesRule(hostname, rule) {
+    const clean = String(rule || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/^\*\./, "")
+      .replace(/\/.*$/, "");
+    if (!clean || !hostname) return false;
+    return hostname === clean || hostname.endsWith(`.${clean}`);
+  }
+
+  function pageLanguageBase() {
+    return String(document.documentElement.lang || "").trim().toLowerCase().split(/[-_]/)[0] || "";
+  }
+
+  /**
+   * Site rules win over language rules. "Never" wins over "always".
+   * Only automatically trigger for a page whose language differs from target.
+   */
+  function shouldAutoTranslatePage() {
+    if (!isConfigured(settings)) return false;
+    const host = String(location.hostname || "").toLowerCase();
+    if (!host) return false;
+    const targetBase = String(settings.targetLang || "").toLowerCase().split(/[-_]/)[0];
+    const langBase = pageLanguageBase();
+    if (langBase && targetBase && langBase === targetBase) return false;
+    const never = Array.isArray(settings.neverTranslateSites) ? settings.neverTranslateSites : [];
+    if (never.some((rule) => siteMatchesRule(host, rule))) return false;
+    const sites = Array.isArray(settings.autoTranslateSites) ? settings.autoTranslateSites : [];
+    if (sites.some((rule) => siteMatchesRule(host, rule))) return true;
+    const languages = Array.isArray(settings.autoTranslateLanguages) ? settings.autoTranslateLanguages : [];
+    if (!langBase) return false;
+    return languages.some((value) => String(value || "").trim().toLowerCase().split(/[-_]/)[0] === langBase);
   }
 
   /**
@@ -1362,6 +1553,9 @@
     }
 
     const results = [];
+    const displayMode = normalizeDisplayMode(settings.displayMode);
+    const smartThreshold = normalizeSmartThreshold(settings.smartThreshold);
+    const smartShortMode = normalizeSmartShortMode(settings.smartShortMode);
     for (const [block] of groups) {
       if (results.length >= maxNew) break;
       if (!block.isConnected) continue;
@@ -1377,6 +1571,15 @@
       if (!text || text.length < 2) continue;
       if (!/\p{L}/u.test(text)) continue;
       if (text.length > MAX_BLOCK_CHARS) continue;
+      // 智能处理: leave short text untouched (default) or show translation only
+      // for it. Longer blocks keep the normal bilingual layout.
+      if (
+        displayMode === "smart" &&
+        smartShortMode === "original" &&
+        visibleTextLength(text) <= smartThreshold
+      ) {
+        continue;
+      }
       if (block === document.body && hasBlockLevelChild(block, displayCache)) continue;
       results.push({ el: block, text, math: content.math });
     }
@@ -1410,7 +1613,9 @@
       targetLang: page.targetLang || settings.targetLang,
       total: page.total,
       done: page.done,
-      error: page.error
+      error: page.error,
+      pageLang: String(document.documentElement.lang || "").trim().slice(0, 40),
+      pageHost: String(location.hostname || "")
     };
   }
 
@@ -1423,15 +1628,22 @@
     }
   }
 
-  function cloneInlineMath(element) {
-    const clone = element.cloneNode(true);
-    if (clone.id) clone.removeAttribute("id");
-    clone.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
-    return clone;
+  const FORMULA_PLACEHOLDER_TEXT = "[公式]";
+
+  function appendFormulaPlaceholder(span) {
+    const placeholder = document.createElement("span");
+    placeholder.className = "blt-math-placeholder";
+    placeholder.setAttribute("data-blt-math-placeholder", "1");
+    placeholder.textContent = FORMULA_PLACEHOLDER_TEXT;
+    span.appendChild(placeholder);
   }
 
+  /**
+   * Turn the model's [[MATH_n]] placeholders into visible "[公式]" tags. The
+   * original formula stays untouched in the source paragraph above.
+   */
   function fillTranslationWithMath(span, translation, math) {
-    const byToken = new Map(math.map((entry) => [entry.token, entry.element]));
+    const knownTokens = new Set(math.map((entry) => entry.token));
     const usedTokens = new Set();
     const pattern = /\[\[MATH_\d+\]\]/g;
     let lastIndex = 0;
@@ -1440,9 +1652,8 @@
       if (match.index > lastIndex) {
         span.appendChild(document.createTextNode(translation.slice(lastIndex, match.index)));
       }
-      const original = byToken.get(match[0]);
-      if (original) {
-        span.appendChild(cloneInlineMath(original));
+      if (knownTokens.has(match[0])) {
+        appendFormulaPlaceholder(span);
         usedTokens.add(match[0]);
       } else {
         span.appendChild(document.createTextNode(match[0]));
@@ -1452,12 +1663,12 @@
     if (lastIndex < translation.length) {
       span.appendChild(document.createTextNode(translation.slice(lastIndex)));
     }
-    // Safety net: if the model dropped a formula placeholder, keep the original
-    // formula with the translation instead of silently losing it.
+    // Safety net: if the model dropped a formula placeholder, still mark the
+    // formula instead of silently losing it.
     for (const entry of math) {
       if (usedTokens.has(entry.token)) continue;
       span.appendChild(document.createTextNode(" "));
-      span.appendChild(cloneInlineMath(entry.element));
+      appendFormulaPlaceholder(span);
     }
   }
 
@@ -1476,19 +1687,104 @@
     return span;
   }
 
-  function insertPageTranslation(element, translation, math = []) {
+  /*
+   * Some overlays (Wikipedia page previews, dropdown menus, tooltips) show
+   * their content inside a box that clips on purpose: a small max-height or a
+   * fixed height combined with overflow:hidden. Appending the translation in
+   * place works, but the site's own clipping then hides it. When that happens,
+   * relax just the clipping height and keep the original inline style so it
+   * can be restored when the bilingual view is turned off.
+   */
+  const UNCLIP_STYLE_PROPS = ["max-height", "height"];
+  const unclippedElements = new Map();
+
+  function findClippingAncestor(block, span) {
+    const spanRect = span.getBoundingClientRect();
+    if (spanRect.height === 0) return null;
+    let node = block;
+    while (node && node !== document.body && node !== document.documentElement) {
+      if (node.getClientRects().length > 0) {
+        const style = getComputedStyle(node);
+        if (style.overflowY === "hidden" || style.overflowY === "clip") {
+          const rect = node.getBoundingClientRect();
+          if (spanRect.bottom > rect.bottom + 1 || spanRect.top < rect.top - 1) return node;
+        }
+      }
+      node = node.parentElement;
+    }
+    return null;
+  }
+
+  function relaxClipper(element) {
+    if (!unclippedElements.has(element)) {
+      unclippedElements.set(
+        element,
+        UNCLIP_STYLE_PROPS.map((prop) => ({
+          prop,
+          value: element.style.getPropertyValue(prop),
+          priority: element.style.getPropertyPriority(prop)
+        }))
+      );
+    }
+    element.style.setProperty("max-height", "none", "important");
+    element.style.setProperty("height", "auto", "important");
+  }
+
+  function revealClippedTranslation(block, span) {
+    // A translation can sit inside several nested clipping boxes; relax only a
+    // handful so a pathological layout cannot loop forever.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const clipper = findClippingAncestor(block, span);
+      if (!clipper) break;
+      relaxClipper(clipper);
+    }
+    // Popups come and go; do not keep detached nodes in this bookkeeping map.
+    if (unclippedElements.size > 40) {
+      for (const element of unclippedElements.keys()) {
+        if (!element.isConnected) unclippedElements.delete(element);
+      }
+    }
+  }
+
+  function restoreUnclippedElements() {
+    for (const [element, original] of unclippedElements) {
+      if (!element.isConnected) continue;
+      for (const { prop, value, priority } of original) {
+        if (value) element.style.setProperty(prop, value, priority);
+        else element.style.removeProperty(prop);
+      }
+    }
+    unclippedElements.clear();
+  }
+
+  function insertPageTranslation(element, translation, math = [], { replace = false } = {}) {
     const span = makeTranslationSpan(translation, page.targetLang || settings.targetLang, math);
     // Per product requirement: the translation always sits directly below the
     // original text, inheriting that block's typography and color. The CSS is
     // intentionally transparent so it reads as one continuous passage.
+    if (replace) {
+      // "仅译文" and smart mode's short-translation option: tuck the original
+      // content into a hidden wrapper instead of deleting it, so switching
+      // back to bilingual mode can restore the exact original DOM.
+      const original = document.createElement("span");
+      original.setAttribute("data-blt-original", "1");
+      while (element.firstChild) original.appendChild(element.firstChild);
+      element.appendChild(original);
+    }
     element.appendChild(span);
+    revealClippedTranslation(element, span);
+    return span;
   }
 
   function removePageTranslations() {
     document.querySelectorAll("[data-blt-translation]").forEach((node) => node.remove());
+    document.querySelectorAll("[data-blt-original]").forEach((wrapper) => {
+      if (wrapper.parentNode) wrapper.replaceWith(...wrapper.childNodes);
+    });
     document.querySelectorAll("[data-blt-state]").forEach((element) => {
       element.removeAttribute("data-blt-state");
     });
+    restoreUnclippedElements();
   }
 
   function schedulePageScan() {
@@ -1557,6 +1853,11 @@
     }
     const runToken = page.token;
     const run = (async () => {
+      // Yield once so `page.running` is assigned before an empty scan can
+      // finish synchronously and reach the finally block. Without this, a
+      // rescan that finds nothing throws "Cannot access 'run' before
+      // initialization" and callers never learn that the queue is idle.
+      await Promise.resolve();
       try {
         do {
           page.rerun = false;
@@ -1568,6 +1869,9 @@
           page.total += items.length;
           page.status = "translating";
           emitPageProgress();
+          const displayMode = normalizeDisplayMode(settings.displayMode);
+          const smartShortMode = normalizeSmartShortMode(settings.smartShortMode);
+          const smartThreshold = normalizeSmartThreshold(settings.smartThreshold);
           const batches = batchPageItems(items);
           for (const batch of batches) {
             if (!page.active || page.token !== runToken) return;
@@ -1592,7 +1896,12 @@
                 item.el.dataset.bltState = "failed";
                 return;
               }
-              insertPageTranslation(item.el, translation, item.math || []);
+              const replace =
+                displayMode === "only" ||
+                (displayMode === "smart" &&
+                  smartShortMode === "translate" &&
+                  visibleTextLength(item.text) <= smartThreshold);
+              insertPageTranslation(item.el, translation, item.math || [], { replace });
               item.el.dataset.bltState = "done";
               page.done += 1;
             });
@@ -1685,6 +1994,50 @@
   async function restartPageTranslation() {
     stopPageTranslation({ silent: true });
     return startPageTranslation();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Manual rescan ("补译"), bound to a user-configurable shortcut       */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Manual "rescan the current view" pass. New nodes are already picked up by
+   * the MutationObserver, but content that was merely re-shown (a dropdown
+   * getting a .show class, a tab switching from display:none) only exists in
+   * the DOM as an attribute change. The rescan-page command catches those
+   * without reloading or restarting the translation.
+   */
+  async function rescanCurrentScreen() {
+    await loadSettings();
+    const issue = settingsIssue(settings);
+    if (issue) {
+      showToast(`${issue}。请点击扩展图标，在「设置」中完成配置。`, {
+        type: "error",
+        actionLabel: "打开设置",
+        onAction: () => void openOptionsPage(),
+        duration: 6000
+      });
+      return;
+    }
+    if (!page.active) {
+      void startPageTranslation();
+      return;
+    }
+    if (page.status === "error") {
+      void restartPageTranslation();
+      return;
+    }
+    const before = page.done;
+    await processPageQueue();
+    if (!page.active || page.status === "error") return;
+    const added = page.done - before;
+    if (added > 0) {
+      showToast(`已补译 ${added} 段。`);
+    } else if (page.total >= MAX_BLOCKS_PER_PAGE) {
+      showToast(`页面较长，本次最多翻译 ${MAX_BLOCKS_PER_PAGE} 段。`, { duration: 4200 });
+    } else {
+      showToast("当前没有发现未翻译的内容。");
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -2619,12 +2972,23 @@
     const previous = settings;
     settings = { ...DEFAULT_SETTINGS, ...(newSettings || {}) };
 
-    if (!settings.selectionEnabled) hideSelectionTrigger();
+    if (normalizeSelectionTrigger(settings.selectionTrigger) === "off") {
+      hideSelectionTrigger();
+      if (selectionState?.origin !== "hover") hideSelectionCard();
+    }
+    if (normalizeHoverTrigger(settings.hoverTranslate) === "off") {
+      hideHoverCard();
+    }
     if (selectionState && selectionState.targetLang !== settings.targetLang) {
       hideSelectionCard();
     }
 
-    const pageNeedsRestart = page.active && previous.targetLang !== settings.targetLang;
+    const displayChanged =
+      previous.displayMode !== settings.displayMode ||
+      previous.smartThreshold !== settings.smartThreshold ||
+      previous.smartShortMode !== settings.smartShortMode;
+    const pageNeedsRestart =
+      page.active && (previous.targetLang !== settings.targetLang || displayChanged);
     const providerChanged =
       previous.providerMode !== settings.providerMode ||
       previous.apiKey !== settings.apiKey ||
@@ -2634,6 +2998,18 @@
       (providerChanged || !isConfigured(previous));
     if (pageNeedsRestart || recovered) {
       void restartPageTranslation();
+    }
+    const autoRuleChanged =
+      JSON.stringify(previous.autoTranslateSites || []) !== JSON.stringify(settings.autoTranslateSites || []) ||
+      JSON.stringify(previous.neverTranslateSites || []) !== JSON.stringify(settings.neverTranslateSites || []) ||
+      JSON.stringify(previous.autoTranslateLanguages || []) !==
+        JSON.stringify(settings.autoTranslateLanguages || []);
+    if (
+      !page.active &&
+      (autoRuleChanged || (!isConfigured(previous) && isConfigured(settings))) &&
+      shouldAutoTranslatePage()
+    ) {
+      void startPageTranslation();
     }
     ensureSubtitleEngine();
   }
@@ -2649,6 +3025,7 @@
     "START_PAGE_TRANSLATION",
     "STOP_PAGE_TRANSLATION",
     "TOGGLE_PAGE_TRANSLATION",
+    "RESCAN_PAGE",
     "SHOW_SELECTION_TRANSLATION"
   ]);
 
@@ -2693,6 +3070,9 @@
         return { ok: true, state: publicPageState() };
       case "TOGGLE_PAGE_TRANSLATION":
         return togglePageTranslation();
+      case "RESCAN_PAGE":
+        void rescanCurrentScreen();
+        return { ok: true };
       case "SHOW_SELECTION_TRANSLATION":
         return showSelectionFromContextMenu(message.text);
       default:
@@ -2715,6 +3095,9 @@
     ensureUi();
     updateFabState();
     ensureSubtitleEngine();
+    if (shouldAutoTranslatePage()) {
+      void startPageTranslation();
+    }
   }
 
   void initializeContentScript();

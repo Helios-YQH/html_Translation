@@ -122,39 +122,17 @@ async function updateBadgeForState(tabId, state) {
 /* ------------------------------------------------------------------ */
 
 chrome.commands.onCommand.addListener(async (command) => {
-  if (command !== "toggle-page-translation") return;
+  if (command !== "toggle-page-translation" && command !== "rescan-page") return;
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) return;
-    await sendToTab(tab.id, { type: "TOGGLE_PAGE_TRANSLATION" });
+    await sendToTab(tab.id, {
+      type: command === "toggle-page-translation" ? "TOGGLE_PAGE_TRANSLATION" : "RESCAN_PAGE"
+    });
   } catch {
     // Restricted pages (edge://, extension stores) cannot be scripted.
   }
 });
-
-chrome.action.onClicked.addListener((tab) => {
-  void handleActionClick(tab);
-});
-
-/**
- * The toolbar icon is intentionally the entire "one-click" UX: there is no
- * popup/dashboard. Clicking it toggles the bilingual translation of the
- * active page. If no API key has been configured yet, open the small setup
- * page instead so the first click is still useful.
- */
-async function handleActionClick(tab) {
-  if (!tab?.id) return;
-  try {
-    const settings = await getSettings();
-    if (!isConfigured(settings)) {
-      await chrome.runtime.openOptionsPage();
-      return;
-    }
-    await sendToTab(tab.id, { type: "TOGGLE_PAGE_TRANSLATION" });
-  } catch {
-    await setBadge(tab.id, "!", BADGE_COLOR.error);
-  }
-}
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === MENU_SETTINGS) {
@@ -245,6 +223,49 @@ const handlers = {
   async PAGE_PROGRESS(message, sender) {
     await updateBadgeForState(sender.tab?.id, message.state);
     return { ok: true };
+  },
+  async GET_ACTIVE_TAB_STATE() {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) return { ok: false, error: { message: "没有找到当前标签页。" } };
+    try {
+      const response = await sendToTab(tab.id, { type: "GET_PAGE_STATE" });
+      return {
+        ok: true,
+        tabId: tab.id,
+        supported: true,
+        url: tab.url || "",
+        state: response?.state || null
+      };
+    } catch {
+      return { ok: true, tabId: tab.id, supported: false, url: tab.url || "", state: null };
+    }
+  },
+  async TOGGLE_ACTIVE_TAB() {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) return { ok: false, error: { message: "没有找到当前标签页。" } };
+    try {
+      const response = await sendToTab(tab.id, { type: "TOGGLE_PAGE_TRANSLATION" });
+      return {
+        ok: response?.ok !== false,
+        tabId: tab.id,
+        supported: true,
+        url: tab.url || "",
+        state: response?.state || null,
+        error: response?.error || null
+      };
+    } catch {
+      return { ok: true, tabId: tab.id, supported: false, url: tab.url || "", state: null };
+    }
+  },
+  async RESCAN_ACTIVE_TAB() {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) return { ok: false, error: { message: "没有找到当前标签页。" } };
+    try {
+      const response = await sendToTab(tab.id, { type: "RESCAN_PAGE" });
+      return { ok: response?.ok !== false, supported: true, state: response?.state || null };
+    } catch {
+      return { ok: true, supported: false, state: null };
+    }
   }
 };
 

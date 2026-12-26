@@ -48,6 +48,15 @@
   user-select: text !important;
 }
 
+/*
+ * "Only translation" mode (and smart mode's short-text translation option)
+ * hides the original inline content in this wrapper. content.js unwraps it when
+ * the translation is switched back to bilingual or restored.
+ */
+[data-blt-original="1"] {
+  display: none !important;
+}
+
 [data-blt-translation="1"]::before,
 [data-blt-translation="1"]::after {
   content: none !important;

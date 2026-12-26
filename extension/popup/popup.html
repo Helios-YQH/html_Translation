@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>双语镜</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <main class="popup">
+      <header class="brand-row">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">译</span>
+          <span class="brand-name">双语镜</span>
+        </div>
+        <span id="version" class="version"></span>
+      </header>
+
+      <section class="card main-card">
+        <div class="mode-tabs" role="tablist" aria-label="显示方式">
+          <button type="button" class="mode-tab" role="tab" data-mode="only">仅译文</button>
+          <button type="button" class="mode-tab" role="tab" data-mode="bilingual">双语对照</button>
+          <button type="button" class="mode-tab" role="tab" data-mode="smart">智能处理</button>
+        </div>
+        <div class="lang-row">
+          <span class="lang-pill source" title="源语言由模型自动判断">自动检测</span>
+          <span class="lang-arrow" aria-hidden="true">→</span>
+          <select id="target-lang" class="lang-select" aria-label="翻译为"></select>
+        </div>
+        <button id="translate-button" class="primary-button" type="button">翻译当前页面</button>
+        <p id="status-line" class="status-line" role="status" aria-live="polite"></p>
+        <p id="mode-hint" class="mode-hint"></p>
+      </section>
+
+      <h2 class="section-title">快捷设置</h2>
+      <section class="card settings-card">
+        <div class="setting-row">
+          <label for="provider-mode">翻译服务</label>
+          <select id="provider-mode" class="mini-select">
+            <option value="direct">DeepSeek 直连</option>
+            <option value="backend">自建后台</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label for="auto-translate">自动翻译</label>
+          <select id="auto-translate" class="mini-select">
+            <option value="off">关闭</option>
+            <option value="site-on">自动翻译该网站</option>
+            <option value="site-off">不自动翻译该网站</option>
+            <option value="lang-on">自动翻译此语言</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label for="selection-trigger">划词翻译</label>
+          <select id="selection-trigger" class="mini-select">
+            <option value="off">关闭</option>
+            <option value="direct">直接翻译</option>
+            <option value="icon">显示图标</option>
+            <option value="ctrl">按 Ctrl</option>
+            <option value="alt">按 Alt / Option</option>
+            <option value="shift">按 Shift</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label for="hover-translate">悬停翻译</label>
+          <select id="hover-translate" class="mini-select">
+            <option value="off">关闭</option>
+            <option value="direct">直接翻译</option>
+            <option value="ctrl">按住 Ctrl</option>
+            <option value="alt">按住 Alt</option>
+            <option value="shift">按住 Shift</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card shortcut-card">
+        <div class="shortcut-line">
+          <span>翻译 / 恢复当前页</span>
+          <kbd id="shortcut-toggle">未设置</kbd>
+        </div>
+        <div class="shortcut-line">
+          <span>补译当前页面</span>
+          <kbd id="shortcut-rescan">未设置</kbd>
+        </div>
+        <button id="open-shortcuts" class="text-button" type="button">修改快捷键</button>
+      </section>
+
+      <footer class="footer">
+        <button id="open-options" class="link-button" type="button">更多设置</button>
+        <span class="foot-sep" aria-hidden="true">·</span>
+        <span class="foot-note">快捷键由 Edge 扩展页管理</span>
+      </footer>
+    </main>
+  </body>
+</html>

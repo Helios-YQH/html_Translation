@@ -1,5 +1,13 @@
 import { LANGUAGES } from "../shared/languages.js";
 import { getSettings, saveSettings, DEFAULT_MODEL } from "../shared/settings.js";
+import {
+  SHORTCUT_TOGGLE,
+  SHORTCUT_RESCAN,
+  readShortcutMap,
+  openShortcutsSettings,
+  copyShortcutUrl,
+  shortcutsSettingsUrl
+} from "../shared/shortcuts.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,10 +36,17 @@ function fillForm(settings) {
   $("backend-url").value = settings.backendUrl || "";
   $("backend-token").value = settings.backendToken || "";
   $("provider-mode").value = settings.providerMode === "backend" ? "backend" : "direct";
-  $("selection-enabled").checked = Boolean(settings.selectionEnabled);
   $("subtitle-enabled").checked = Boolean(settings.subtitleEnabled);
+  $("selection-trigger").value = settings.selectionTrigger || "icon";
+  $("hover-translate").value = settings.hoverTranslate || "off";
+  $("display-mode").value = ["only", "bilingual", "smart"].includes(settings.displayMode)
+    ? settings.displayMode
+    : "bilingual";
+  $("smart-threshold").value = Number(settings.smartThreshold) || 15;
+  $("smart-short-mode").value = settings.smartShortMode === "translate" ? "translate" : "original";
   if ($("provider-mode").value === "backend") $("advanced").open = true;
   updateConnectionFields();
+  updateDisplayFields();
 }
 
 function updateConnectionFields() {
@@ -41,12 +56,31 @@ function updateConnectionFields() {
   $("backend-group").hidden = !backend;
 }
 
+function updateDisplayFields() {
+  const mode = $("display-mode").value;
+  $("smart-settings").hidden = mode !== "smart";
+  const hint = $("display-mode-hint");
+  if (mode === "only") {
+    hint.textContent = "隐藏原文，只显示译文。原文结构会保留，切回双语对照即可恢复。";
+  } else if (mode === "smart") {
+    hint.textContent = "智能处理：短文本按下方规则处理，较长的文本仍显示双语对照。";
+  } else {
+    hint.textContent = "译文显示在原文下方，原文保持不变。";
+  }
+}
+
 function readForm() {
   const providerMode = $("provider-mode").value === "backend" ? "backend" : "direct";
+  const selectionTrigger = $("selection-trigger").value;
   return {
     targetLang: $("target-lang").value,
-    selectionEnabled: $("selection-enabled").checked,
+    selectionEnabled: selectionTrigger !== "off",
+    selectionTrigger,
+    hoverTranslate: $("hover-translate").value,
     subtitleEnabled: $("subtitle-enabled").checked,
+    displayMode: $("display-mode").value,
+    smartThreshold: Number($("smart-threshold").value) || 15,
+    smartShortMode: $("smart-short-mode").value,
     providerMode,
     apiKey: $("api-key").value.trim(),
     model: $("model").value.trim() || DEFAULT_MODEL,
@@ -68,6 +102,12 @@ function validate(settings) {
     } catch {
       return { message: "请填写有效的后台地址，例如 http://127.0.0.1:8787。", focus: "backend-url" };
     }
+  }
+  if (!["only", "bilingual", "smart"].includes(settings.displayMode)) {
+    return { message: "请选择有效的页面显示方式。", focus: "display-mode" };
+  }
+  if (!Number.isFinite(settings.smartThreshold) || settings.smartThreshold < 1 || settings.smartThreshold > 500) {
+    return { message: "短文本阈值必须是 1 到 500 之间的整数。", focus: "smart-threshold" };
   }
   return null;
 }
@@ -136,15 +176,100 @@ function toggleKeyVisibility() {
   $("toggle-key").setAttribute("aria-label", showing ? "显示 API Key" : "隐藏 API Key");
 }
 
+const AUTO_RULE_GROUPS = [
+  ["autoTranslateSites", "自动翻译这些网站"],
+  ["neverTranslateSites", "不自动翻译这些网站"],
+  ["autoTranslateLanguages", "自动翻译这些语言的页面"]
+];
+
+async function onRemoveAutoRule(type, value) {
+  const current = await getSettings();
+  const nextList = (Array.isArray(current[type]) ? current[type] : []).filter((item) => item !== value);
+  const next = await saveSettings({ [type]: nextList });
+  renderAutoRules(next);
+}
+
+function renderAutoRules(settings) {
+  const root = $("auto-rules");
+  root.replaceChildren();
+  let any = false;
+  for (const [type, label] of AUTO_RULE_GROUPS) {
+    const values = Array.isArray(settings[type]) ? settings[type] : [];
+    if (values.length === 0) continue;
+    any = true;
+    const group = document.createElement("div");
+    group.className = "rule-group";
+    const title = document.createElement("div");
+    title.className = "rule-group-title";
+    title.textContent = label;
+    group.appendChild(title);
+    for (const value of values) {
+      const row = document.createElement("div");
+      row.className = "rule-row";
+      const text = document.createElement("span");
+      text.className = "rule-value";
+      text.textContent = value;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "rule-remove";
+      remove.textContent = "移除";
+      remove.addEventListener("click", () => void onRemoveAutoRule(type, value));
+      row.append(text, remove);
+      group.appendChild(row);
+    }
+    root.appendChild(group);
+  }
+  if (!any) {
+    const empty = document.createElement("p");
+    empty.className = "rules-empty";
+    empty.textContent = "暂无自动翻译规则。";
+    root.appendChild(empty);
+  }
+}
+
+async function loadShortcuts() {
+  const map = await readShortcutMap();
+  $("shortcut-toggle").textContent = map[SHORTCUT_TOGGLE] || "未设置";
+  $("shortcut-rescan").textContent = map[SHORTCUT_RESCAN] || "未设置";
+}
+
+async function onManageShortcuts() {
+  const opened = await openShortcutsSettings();
+  if (opened) return;
+  const url = shortcutsSettingsUrl();
+  if (await copyShortcutUrl()) {
+    setStatus(`无法自动打开，已复制地址：${url}`, "error");
+  } else {
+    setStatus(`请手动在地址栏打开：${url}`, "error");
+  }
+}
+
 function bind() {
   $("settings-form").addEventListener("submit", (event) => void onSave(event));
   $("test-button").addEventListener("click", () => void onTest());
   $("toggle-key").addEventListener("click", toggleKeyVisibility);
+  $("manage-shortcuts").addEventListener("click", () => void onManageShortcuts());
   $("provider-mode").addEventListener("change", () => {
     updateConnectionFields();
     setStatus("", "idle");
   });
-  for (const id of ["api-key", "target-lang", "model", "backend-url", "backend-token", "selection-enabled", "subtitle-enabled"]) {
+  $("display-mode").addEventListener("change", () => {
+    updateDisplayFields();
+    setStatus("", "idle");
+  });
+  for (const id of [
+    "api-key",
+    "target-lang",
+    "model",
+    "backend-url",
+    "backend-token",
+    "selection-trigger",
+    "hover-translate",
+    "subtitle-enabled",
+    "display-mode",
+    "smart-threshold",
+    "smart-short-mode"
+  ]) {
     $(id).addEventListener("input", () => {
       if ($("status").dataset.tone !== "idle") setStatus("", "idle");
     });
@@ -155,11 +280,13 @@ function bind() {
 }
 
 async function boot() {
-  fillForm(await getSettings());
+  const initial = await getSettings();
+  fillForm(initial);
+  renderAutoRules(initial);
   bind();
+  await loadShortcuts();
   // On a first-time visit the API key is the obvious next step.
-  const settings = await getSettings();
-  if (settings.providerMode !== "backend" && !settings.apiKey) {
+  if (initial.providerMode !== "backend" && !initial.apiKey) {
     $("api-key").focus();
   }
 }
