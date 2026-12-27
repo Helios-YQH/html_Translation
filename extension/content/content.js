@@ -14,6 +14,7 @@
 
   if (globalThis.__bilingualLensLoaded) return;
   globalThis.__bilingualLensLoaded = true;
+  const IS_TOP_FRAME = window.top === window;
 
   /* ------------------------------------------------------------------ */
   /* Configuration and tiny helpers                                      */
@@ -34,8 +35,13 @@
     hoverTranslate: "off", // "off" | "direct" | "ctrl" | "alt" | "shift"
     subtitleEnabled: true,
     displayMode: "bilingual",
-    smartThreshold: 15,
+    smartWordCount: 3,
+    smartWordLength: 10,
     smartShortMode: "original",
+    shortcuts: {
+      toggle: { type: "combo", code: "KeyT", ctrl: false, alt: true, shift: true, meta: false },
+      rescan: { type: "combo", code: "KeyR", ctrl: false, alt: true, shift: true, meta: false }
+    },
     autoTranslateSites: [],
     neverTranslateSites: [],
     autoTranslateLanguages: [],
@@ -65,17 +71,58 @@
     return Math.min(Math.max(value, min), max);
   }
 
+  function normalizeOneShortcut(value, fallback) {
+    if (value === null) return null;
+    if (!value || typeof value !== "object") return fallback ? { ...fallback } : null;
+    if (
+      value.type === "tap" &&
+      typeof value.key === "string" &&
+      value.key.length > 0 &&
+      value.key.length < 40 &&
+      (value.count === 2 || value.count === 3)
+    ) {
+      return { type: "tap", key: value.key, count: value.count };
+    }
+    if (
+      value.type === "combo" &&
+      typeof value.code === "string" &&
+      value.code.length > 0 &&
+      value.code.length < 40 &&
+      (value.ctrl || value.alt || value.meta)
+    ) {
+      return {
+        type: "combo",
+        code: value.code,
+        ctrl: Boolean(value.ctrl),
+        alt: Boolean(value.alt),
+        shift: Boolean(value.shift),
+        meta: Boolean(value.meta)
+      };
+    }
+    return fallback ? { ...fallback } : null;
+  }
+
+  function normalizeShortcutSettings(raw) {
+    const source = raw && typeof raw === "object" ? raw : {};
+    return {
+      toggle: normalizeOneShortcut(source.toggle, DEFAULT_SETTINGS.shortcuts.toggle),
+      rescan: normalizeOneShortcut(source.rescan, DEFAULT_SETTINGS.shortcuts.rescan)
+    };
+  }
+
   async function loadSettings() {
     try {
       const stored = await chrome.storage.local.get("settings");
       const saved = stored.settings || {};
       settings = { ...DEFAULT_SETTINGS, ...saved };
+      settings.shortcuts = normalizeShortcutSettings(saved.shortcuts);
       // Migrate the old boolean "划词翻译" switch to trigger modes.
       if (saved.selectionTrigger === undefined && saved.selectionEnabled === false) {
         settings.selectionTrigger = "off";
       }
     } catch {
       settings = { ...DEFAULT_SETTINGS };
+      settings.shortcuts = normalizeShortcutSettings();
     }
     return settings;
   }
@@ -615,6 +662,9 @@
       if (action) action();
     });
     const fab = shadow.getElementById("blt-fab");
+    // Inside an iframe only translate the content; the floating ball belongs
+    // to the top-level page so it is not drawn several times.
+    if (!IS_TOP_FRAME) fab.hidden = true;
     let fabDrag = null;
     fab.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
@@ -731,7 +781,15 @@
       await openOptionsPage();
       return;
     }
-    await togglePageTranslation();
+    // Ask the service worker to broadcast the toggle to every frame so an
+    // e-mail body (or other embedded document) is translated together with
+    // the top-level page.
+    try {
+      const response = await chrome.runtime.sendMessage({ type: "TOGGLE_ACTIVE_TAB" });
+      if (!response?.ok) await togglePageTranslation();
+    } catch {
+      await togglePageTranslation();
+    }
   }
 
   async function togglePageTranslation() {
@@ -1361,6 +1419,16 @@
   // <mjx-container> is the formula we keep.
   const MATH_SOURCE_SELECTOR = ".mwe-math-mathml-a11y";
 
+  // 网易 163 / 126 / yeah 网页邮箱的邮件列表是固定行高的虚拟列表：行元素
+  // 带 sign="letter" 且用绝对定位/虚拟滚动计算位置。往行内塞译文会改变
+  // 行高并打乱虚拟列表的定位，导致英文主题所在的行消失或错位，因此这些
+  // 行不参与整页翻译（邮件正文在独立的 iframe 里，仍会正常翻译）。
+  const NETEASE_MAIL_HOST = /(^|\.)(mail\.163\.com|mail\.126\.com|mail\.yeah\.net)$/i;
+  function isProtectedVirtualListText(node) {
+    if (!NETEASE_MAIL_HOST.test(location.hostname)) return false;
+    return Boolean(node.closest?.('[sign="letter"]'));
+  }
+
   function isMathElement(element) {
     return Boolean(element?.matches?.(MATH_SELECTOR));
   }
@@ -1461,15 +1529,51 @@
     return value === "translate" ? "translate" : "original";
   }
 
-  function normalizeSmartThreshold(value) {
+  function normalizeSmartWordCount(value) {
     const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return 15;
-    return Math.min(500, Math.max(1, Math.round(numeric)));
+    if (!Number.isFinite(numeric)) return 3;
+    return Math.min(30, Math.max(1, Math.round(numeric)));
   }
 
-  /** Length as the reader sees it: formula placeholders do not count as text. */
-  function visibleTextLength(text) {
-    return text.replace(/\[\[MATH_\d+\]\]/g, " ").replace(/\s+/g, " ").trim().length;
+  function normalizeSmartWordLength(value) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return 10;
+    return Math.min(100, Math.max(1, Math.round(numeric)));
+  }
+
+  /**
+   * 智能处理判定：整段不超过 smartWordCount 个单词，且每个单词的字符数都
+   * 小于 smartWordLength 时算作短文本。
+   */
+  function isSmartShortText(text) {
+    const plain = text.replace(/\[\[MATH_\d+\]\]/g, " ").replace(/\s+/g, " ").trim();
+    if (!plain) return false;
+    const words = plain.match(/\p{L}[\p{L}\p{N}'’_-]*/gu) || [];
+    if (words.length === 0) return false;
+    if (words.length > normalizeSmartWordCount(settings.smartWordCount)) return false;
+    const maxLength = normalizeSmartWordLength(settings.smartWordLength);
+    return words.every((word) => Array.from(word).length < maxLength);
+  }
+
+  function targetIsChinese() {
+    const code = String(page.targetLang || settings.targetLang || "").toLowerCase();
+    return code === "zh" || code.startsWith("zh-");
+  }
+
+  /** Target Chinese + source already Chinese: keep the original, do not translate. */
+  function isMostlyChineseText(text) {
+    let letters = 0;
+    let han = 0;
+    let kana = 0;
+    for (const ch of text) {
+      if (!/\p{L}/u.test(ch)) continue;
+      letters += 1;
+      if (/\p{Script=Han}/u.test(ch)) han += 1;
+      else if (/[\u3040-\u30ff\u31f0-\u31ff]/.test(ch)) kana += 1;
+    }
+    if (letters === 0) return false;
+    if (kana >= 2) return false;
+    return han / letters >= 0.5;
   }
 
   function siteMatchesRule(hostname, rule) {
@@ -1528,6 +1632,7 @@
       if (!parent) continue;
       // MathML text is handled as an atomic placeholder by extractBlockContent.
       if (parent.closest(MATH_SELECTOR)) continue;
+      if (isProtectedVirtualListText(parent)) continue;
       if (parent.closest(PAGE_SKIP_SELECTOR)) continue;
       const parentStyle = getComputedStyle(parent);
       if (parentStyle.display === "none" || parentStyle.visibility === "hidden") continue;
@@ -1554,7 +1659,6 @@
 
     const results = [];
     const displayMode = normalizeDisplayMode(settings.displayMode);
-    const smartThreshold = normalizeSmartThreshold(settings.smartThreshold);
     const smartShortMode = normalizeSmartShortMode(settings.smartShortMode);
     for (const [block] of groups) {
       if (results.length >= maxNew) break;
@@ -1571,12 +1675,14 @@
       if (!text || text.length < 2) continue;
       if (!/\p{L}/u.test(text)) continue;
       if (text.length > MAX_BLOCK_CHARS) continue;
+      // 原文已经是中文（且目标也是中文）时不再翻译，避免中文界面被重复一遍。
+      if (targetIsChinese() && isMostlyChineseText(text)) continue;
       // 智能处理: leave short text untouched (default) or show translation only
       // for it. Longer blocks keep the normal bilingual layout.
       if (
         displayMode === "smart" &&
         smartShortMode === "original" &&
-        visibleTextLength(text) <= smartThreshold
+        isSmartShortText(text)
       ) {
         continue;
       }
@@ -1621,6 +1727,8 @@
 
   function emitPageProgress() {
     updateFabState();
+    // Sub-frames translate content only; the badge follows the top frame.
+    if (!IS_TOP_FRAME) return;
     try {
       void chrome.runtime.sendMessage({ type: "PAGE_PROGRESS", state: publicPageState() }).catch(() => {});
     } catch {
@@ -1871,7 +1979,6 @@
           emitPageProgress();
           const displayMode = normalizeDisplayMode(settings.displayMode);
           const smartShortMode = normalizeSmartShortMode(settings.smartShortMode);
-          const smartThreshold = normalizeSmartThreshold(settings.smartThreshold);
           const batches = batchPageItems(items);
           for (const batch of batches) {
             if (!page.active || page.token !== runToken) return;
@@ -1900,7 +2007,7 @@
                 displayMode === "only" ||
                 (displayMode === "smart" &&
                   smartShortMode === "translate" &&
-                  visibleTextLength(item.text) <= smartThreshold);
+                  isSmartShortText(item.text));
               insertPageTranslation(item.el, translation, item.math || [], { replace });
               item.el.dataset.bltState = "done";
               page.done += 1;
@@ -2039,6 +2146,150 @@
       showToast("当前没有发现未翻译的内容。");
     }
   }
+
+  /* ------------------------------------------------------------------ */
+  /* In-page shortcuts (user configured in the popup, not via Edge)       */
+  /* ------------------------------------------------------------------ */
+
+  const SHORTCUT_TAP_WINDOW_MS = 600;
+  let shortcutTapKey = "";
+  let shortcutTapCount = 0;
+  let shortcutTapAt = 0;
+
+  function isModifierShortcutKey(key) {
+    return key === "Control" || key === "Alt" || key === "Shift" || key === "Meta";
+  }
+
+  function resetShortcutTap() {
+    shortcutTapKey = "";
+    shortcutTapCount = 0;
+  }
+
+  function isEditableShortcutTarget(target) {
+    if (!(target instanceof Element)) return false;
+    return Boolean(
+      target.closest("input, textarea, select, [contenteditable='true'], [contenteditable=''], [role='textbox']")
+    );
+  }
+
+  function comboShortcutMatches(shortcut, event) {
+    return (
+      shortcut.type === "combo" &&
+      shortcut.code === event.code &&
+      Boolean(shortcut.ctrl) === event.ctrlKey &&
+      Boolean(shortcut.alt) === event.altKey &&
+      Boolean(shortcut.shift) === event.shiftKey &&
+      Boolean(shortcut.meta) === event.metaKey
+    );
+  }
+
+  async function runShortcutAction(action) {
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: action === "rescan" ? "RESCAN_ACTIVE_TAB" : "TOGGLE_ACTIVE_TAB"
+      });
+      if (!response?.ok) {
+        if (action === "rescan") void rescanCurrentScreen();
+        else void togglePageTranslation();
+      }
+    } catch {
+      if (action === "rescan") void rescanCurrentScreen();
+      else void togglePageTranslation();
+    }
+  }
+
+  function onShortcutKeyDown(event) {
+    if (event.isComposing) return;
+    if (isEditableShortcutTarget(event.target)) {
+      resetShortcutTap();
+      return;
+    }
+    const shortcuts = normalizeShortcutSettings(settings.shortcuts);
+
+    if (!isModifierShortcutKey(event.key) && (event.ctrlKey || event.altKey || event.metaKey)) {
+      resetShortcutTap();
+      if (event.repeat) return;
+      for (const action of ["toggle", "rescan"]) {
+        const shortcut = shortcuts[action];
+        if (shortcut && comboShortcutMatches(shortcut, event)) {
+          event.preventDefault();
+          event.stopPropagation();
+          runShortcutAction(action);
+          return;
+        }
+      }
+      return;
+    }
+
+    if (isModifierShortcutKey(event.key)) {
+      if (event.repeat) return;
+      const otherHeld =
+        (event.key !== "Control" && event.ctrlKey) ||
+        (event.key !== "Alt" && event.altKey) ||
+        (event.key !== "Shift" && event.shiftKey) ||
+        (event.key !== "Meta" && event.metaKey);
+      if (otherHeld) {
+        resetShortcutTap();
+        return;
+      }
+      const now = performance.now();
+      if (shortcutTapKey === event.key && now - shortcutTapAt <= SHORTCUT_TAP_WINDOW_MS) {
+        shortcutTapCount += 1;
+      } else {
+        shortcutTapKey = event.key;
+        shortcutTapCount = 1;
+      }
+      shortcutTapAt = now;
+      for (const action of ["toggle", "rescan"]) {
+        const shortcut = shortcuts[action];
+        if (
+          shortcut &&
+          shortcut.type === "tap" &&
+          shortcut.key === event.key &&
+          shortcut.count === shortcutTapCount
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          resetShortcutTap();
+          runShortcutAction(action);
+          return;
+        }
+      }
+      return;
+    }
+
+    if (event.repeat) return;
+    // Any non-modifier key (without Ctrl/Alt/Meta) can also be a double or
+    // triple tap shortcut, e.g. J, J or Space, Space, Space.
+    const tapId = event.code || event.key;
+    const plainTapNow = performance.now();
+    if (shortcutTapKey === tapId && plainTapNow - shortcutTapAt <= SHORTCUT_TAP_WINDOW_MS) {
+      shortcutTapCount += 1;
+    } else {
+      shortcutTapKey = tapId;
+      shortcutTapCount = 1;
+    }
+    shortcutTapAt = plainTapNow;
+    for (const action of ["toggle", "rescan"]) {
+      const shortcut = shortcuts[action];
+      if (
+        shortcut &&
+        shortcut.type === "tap" &&
+        shortcut.key === tapId &&
+        shortcut.count === shortcutTapCount
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        resetShortcutTap();
+        runShortcutAction(action);
+        return;
+      }
+    }
+  }
+
+  document.addEventListener("keydown", onShortcutKeyDown, true);
+  document.addEventListener("pointerdown", resetShortcutTap, true);
+  window.addEventListener("blur", resetShortcutTap);
 
   /* ------------------------------------------------------------------ */
   /* Video subtitles — ONLY videos that already expose captions          */
@@ -2971,6 +3222,7 @@
   async function applySettingsChange(newSettings) {
     const previous = settings;
     settings = { ...DEFAULT_SETTINGS, ...(newSettings || {}) };
+    settings.shortcuts = normalizeShortcutSettings(newSettings?.shortcuts);
 
     if (normalizeSelectionTrigger(settings.selectionTrigger) === "off") {
       hideSelectionTrigger();
@@ -2985,7 +3237,8 @@
 
     const displayChanged =
       previous.displayMode !== settings.displayMode ||
-      previous.smartThreshold !== settings.smartThreshold ||
+      previous.smartWordCount !== settings.smartWordCount ||
+      previous.smartWordLength !== settings.smartWordLength ||
       previous.smartShortMode !== settings.smartShortMode;
     const pageNeedsRestart =
       page.active && (previous.targetLang !== settings.targetLang || displayChanged);
@@ -3083,6 +3336,28 @@
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!message || typeof message.type !== "string") return false;
     if (!CONTENT_MESSAGE_TYPES.has(message.type)) return false;
+    // Tabs.sendMessage broadcasts to every frame. Sub-frames take action but
+    // stay silent, so the top frame remains the one that reports page state to
+    // the popup / badge.
+    if (!IS_TOP_FRAME) {
+      if (message.type === "GET_PAGE_STATE") return false;
+      if (message.type === "TOGGLE_PAGE_TRANSLATION") {
+        void togglePageTranslation();
+        return false;
+      }
+      if (message.type === "START_PAGE_TRANSLATION") {
+        void startPageTranslation();
+        return false;
+      }
+      if (message.type === "STOP_PAGE_TRANSLATION") {
+        stopPageTranslation();
+        return false;
+      }
+      if (message.type === "RESCAN_PAGE") {
+        void rescanCurrentScreen();
+        return false;
+      }
+    }
     Promise.resolve(handleContentMessage(message))
       .then(sendResponse)
       .catch((error) => sendResponse({ ok: false, error: friendlyError(error) }));
@@ -3091,10 +3366,12 @@
 
   async function initializeContentScript() {
     await loadSettings();
-    await loadFabTopRatio();
-    ensureUi();
-    updateFabState();
-    ensureSubtitleEngine();
+    if (IS_TOP_FRAME) {
+      await loadFabTopRatio();
+      ensureUi();
+      updateFabState();
+      ensureSubtitleEngine();
+    }
     if (shouldAutoTranslatePage()) {
       void startPageTranslation();
     }

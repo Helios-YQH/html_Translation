@@ -1,15 +1,11 @@
 import { LANGUAGES } from "../shared/languages.js";
 import { getSettings, saveSettings, DEFAULT_MODEL } from "../shared/settings.js";
-import {
-  SHORTCUT_TOGGLE,
-  SHORTCUT_RESCAN,
-  readShortcutMap,
-  openShortcutsSettings,
-  copyShortcutUrl,
-  shortcutsSettingsUrl
-} from "../shared/shortcuts.js";
+import { normalizeShortcuts, shortcutsEqual } from "../shared/shortcuts.js";
+import { createShortcutRecorder } from "../shared/shortcut-recorder.js";
 
 const $ = (id) => document.getElementById(id);
+let shortcutRecorder = null;
+let currentShortcuts = null;
 
 function setStatus(message, tone = "idle") {
   $("status").textContent = message;
@@ -42,7 +38,8 @@ function fillForm(settings) {
   $("display-mode").value = ["only", "bilingual", "smart"].includes(settings.displayMode)
     ? settings.displayMode
     : "bilingual";
-  $("smart-threshold").value = Number(settings.smartThreshold) || 15;
+  $("smart-word-count").value = Number(settings.smartWordCount) || 3;
+  $("smart-word-length").value = Number(settings.smartWordLength) || 10;
   $("smart-short-mode").value = settings.smartShortMode === "translate" ? "translate" : "original";
   if ($("provider-mode").value === "backend") $("advanced").open = true;
   updateConnectionFields();
@@ -79,7 +76,8 @@ function readForm() {
     hoverTranslate: $("hover-translate").value,
     subtitleEnabled: $("subtitle-enabled").checked,
     displayMode: $("display-mode").value,
-    smartThreshold: Number($("smart-threshold").value) || 15,
+    smartWordCount: Number($("smart-word-count").value),
+    smartWordLength: Number($("smart-word-length").value),
     smartShortMode: $("smart-short-mode").value,
     providerMode,
     apiKey: $("api-key").value.trim(),
@@ -106,8 +104,19 @@ function validate(settings) {
   if (!["only", "bilingual", "smart"].includes(settings.displayMode)) {
     return { message: "请选择有效的页面显示方式。", focus: "display-mode" };
   }
-  if (!Number.isFinite(settings.smartThreshold) || settings.smartThreshold < 1 || settings.smartThreshold > 500) {
-    return { message: "短文本阈值必须是 1 到 500 之间的整数。", focus: "smart-threshold" };
+  if (
+    !Number.isInteger(settings.smartWordCount) ||
+    settings.smartWordCount < 1 ||
+    settings.smartWordCount > 30
+  ) {
+    return { message: "连续单词数必须是 1 到 30 之间的整数。", focus: "smart-word-count" };
+  }
+  if (
+    !Number.isInteger(settings.smartWordLength) ||
+    settings.smartWordLength < 1 ||
+    settings.smartWordLength > 100
+  ) {
+    return { message: "单词长度上限必须是 1 到 100 之间的整数。", focus: "smart-word-length" };
   }
   return null;
 }
@@ -227,28 +236,37 @@ function renderAutoRules(settings) {
   }
 }
 
-async function loadShortcuts() {
-  const map = await readShortcutMap();
-  $("shortcut-toggle").textContent = map[SHORTCUT_TOGGLE] || "未设置";
-  $("shortcut-rescan").textContent = map[SHORTCUT_RESCAN] || "未设置";
+async function onShortcutCommit(action, shortcut) {
+  const shortcuts = normalizeShortcuts({ ...currentShortcuts, [action]: shortcut });
+  const other = action === "toggle" ? "rescan" : "toggle";
+  if (shortcut && shortcuts[other] && shortcutsEqual(shortcut, shortcuts[other])) {
+    setStatus("这个快捷键已被另一个动作使用，请换一个。", "error");
+    shortcutRecorder?.refresh();
+    return;
+  }
+  try {
+    const saved = await saveSettings({ shortcuts });
+    currentShortcuts = saved.shortcuts;
+    shortcutRecorder?.refresh();
+    setStatus("快捷键已保存。", "success");
+  } catch {
+    setStatus("快捷键保存失败，请重试。", "error");
+    shortcutRecorder?.refresh();
+  }
 }
 
-async function onManageShortcuts() {
-  const opened = await openShortcutsSettings();
-  if (opened) return;
-  const url = shortcutsSettingsUrl();
-  if (await copyShortcutUrl()) {
-    setStatus(`无法自动打开，已复制地址：${url}`, "error");
-  } else {
-    setStatus(`请手动在地址栏打开：${url}`, "error");
-  }
+function setupShortcutRecorder() {
+  shortcutRecorder = createShortcutRecorder({
+    buttons: { toggle: $("shortcut-toggle"), rescan: $("shortcut-rescan") },
+    getShortcuts: () => currentShortcuts,
+    onCommit: (action, shortcut) => void onShortcutCommit(action, shortcut)
+  });
 }
 
 function bind() {
   $("settings-form").addEventListener("submit", (event) => void onSave(event));
   $("test-button").addEventListener("click", () => void onTest());
   $("toggle-key").addEventListener("click", toggleKeyVisibility);
-  $("manage-shortcuts").addEventListener("click", () => void onManageShortcuts());
   $("provider-mode").addEventListener("change", () => {
     updateConnectionFields();
     setStatus("", "idle");
@@ -267,7 +285,8 @@ function bind() {
     "hover-translate",
     "subtitle-enabled",
     "display-mode",
-    "smart-threshold",
+    "smart-word-count",
+    "smart-word-length",
     "smart-short-mode"
   ]) {
     $(id).addEventListener("input", () => {
@@ -282,9 +301,10 @@ function bind() {
 async function boot() {
   const initial = await getSettings();
   fillForm(initial);
+  currentShortcuts = initial.shortcuts;
   renderAutoRules(initial);
   bind();
-  await loadShortcuts();
+  setupShortcutRecorder();
   // On a first-time visit the API key is the obvious next step.
   if (initial.providerMode !== "backend" && !initial.apiKey) {
     $("api-key").focus();

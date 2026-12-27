@@ -277,7 +277,8 @@ select:focus-visible {
   border-bottom: 0;
 }
 
-.setting-row label {
+.setting-row label,
+.setting-label {
   flex: 0 0 auto;
   color: #334155;
   font-size: 12px;
@@ -313,55 +314,57 @@ select:focus-visible {
   cursor: default;
 }
 
-.shortcut-card {
-  position: relative;
-  margin-top: 9px;
-  padding-top: 8px;
-  padding-bottom: 8px;
+.shortcut-row {
+  min-height: 36px;
 }
 
-.shortcut-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 23px;
-  color: #64748b;
-  font-size: 11px;
+.shortcut-row .setting-label {
+  font-weight: 500;
+  color: #475569;
+  font-size: 11.5px;
 }
 
-.shortcut-line kbd {
-  padding: 1px 7px;
+.shortcut-button {
+  flex: 0 1 auto;
+  max-width: 190px;
+  min-height: 28px;
+  padding: 3px 9px;
   border: 1px solid #e2e8f0;
-  border-bottom-width: 2px;
-  border-radius: 6px;
+  border-radius: 8px;
   background: #f8fafc;
   color: #475569;
   font-family: "Cascadia Code", Consolas, "Segoe UI", monospace;
-  font-size: 10px;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-
-.text-button {
-  position: absolute;
-  top: 8px;
-  right: 12px;
-  padding: 2px 5px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: #2563eb;
   font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
-.text-button:hover {
+.shortcut-button:hover {
   background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
 }
 
-.shortcut-line:first-child {
-  padding-right: 60px;
+.shortcut-button.capturing {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #1d4ed8;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.shortcut-help {
+  margin: 2px 0 6px;
+  color: #94a3b8;
+  font-size: 10.5px;
+  line-height: 1.65;
 }
 
 .footer {
@@ -387,10 +390,6 @@ select:focus-visible {
 
 .link-button:hover {
   background: #e9f0fe;
-}
-
-.foot-note {
-  color: #94a3b8;
 }
 
 @media (prefers-reduced-motion: reduce) {

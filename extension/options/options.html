@@ -77,9 +77,14 @@
 
         <div id="smart-settings" class="smart-settings" hidden>
           <div class="field compact">
-            <label for="smart-threshold">短文本阈值（字符数）</label>
-            <input id="smart-threshold" type="number" min="1" max="500" step="1" />
-            <p class="hint">字数不超过该值的文本算作短文本。默认 15，与椰子翻译的默认值一致。</p>
+            <label for="smart-word-count">连续单词数</label>
+            <input id="smart-word-count" type="number" min="1" max="30" step="1" />
+            <p class="hint">整段不超过这么多个单词时，才可能是短文本。</p>
+          </div>
+          <div class="field compact">
+            <label for="smart-word-length">单词长度小于（字符数）</label>
+            <input id="smart-word-length" type="number" min="1" max="100" step="1" />
+            <p class="hint">每个单词的字符数都要小于该值。默认：不超过 3 个单词，且每个单词长度小于 10。</p>
           </div>
           <div class="field compact">
             <label for="smart-short-mode">短文本的处理方式</label>
@@ -87,7 +92,7 @@
               <option value="original">保持原文</option>
               <option value="translate">只显示译文</option>
             </select>
-            <p class="hint">智能处理下，超过阈值的文本仍显示双语对照。</p>
+            <p class="hint">被判定为短文本后按这里处理；其余文本仍显示双语对照。</p>
           </div>
         </div>
 
@@ -138,14 +143,13 @@
         <h2>快捷键</h2>
         <div class="shortcut-row">
           <span>翻译 / 恢复当前页面</span>
-          <kbd id="shortcut-toggle">读取中…</kbd>
+          <button id="shortcut-toggle" class="shortcut-capture" type="button" aria-pressed="false">读取中…</button>
         </div>
         <div class="shortcut-row">
           <span>补译当前页面</span>
-          <kbd id="shortcut-rescan">读取中…</kbd>
+          <button id="shortcut-rescan" class="shortcut-capture" type="button" aria-pressed="false">读取中…</button>
         </div>
-        <button id="manage-shortcuts" class="secondary shortcut-button" type="button">在 Edge 中修改快捷键</button>
-        <p class="hint">快捷键保存在浏览器里，可改成你习惯的组合；不再使用双击 Ctrl，避免和 Edge 的图片缩放冲突。</p>
+        <p class="hint">点右侧按钮后直接按快捷键，无需打开浏览器设置：支持 Ctrl / Alt + 字母，或连按两次 / 三次任意键（例如双击 Ctrl、连按 J 两次；输入框打字时不触发）。Esc 取消，Backspace 清除。</p>
       </section>
 
       <footer class="foot">

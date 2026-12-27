@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "双语镜 · DeepSeek 双语翻译",
   "short_name": "双语镜",
-  "version": "1.3.0",
+  "version": "1.4.1",
   "description": "网页双语对照、划词翻译和已有字幕的视频双语字幕，由 DeepSeek 提供翻译。",
   "icons": {
     "16": "icons/icon16.png",
@@ -41,23 +41,8 @@
       "js": ["content/content.js"],
       "css": ["content/content.css"],
       "run_at": "document_idle",
-      "all_frames": false
+      "all_frames": true,
+      "match_origin_as_fallback": true
     }
-  ],
-  "commands": {
-    "toggle-page-translation": {
-      "suggested_key": {
-        "default": "Alt+Shift+T",
-        "mac": "Alt+Shift+T"
-      },
-      "description": "翻译或恢复当前页面"
-    },
-    "rescan-page": {
-      "suggested_key": {
-        "default": "Alt+Shift+R",
-        "mac": "Alt+Shift+R"
-      },
-      "description": "补译当前页面上尚未翻译的内容"
-    }
-  }
+  ]
 }

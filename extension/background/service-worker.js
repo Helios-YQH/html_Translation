@@ -49,17 +49,18 @@ chrome.runtime.onInstalled.addListener(() => {
 /* Tab helpers                                                         */
 /* ------------------------------------------------------------------ */
 
-async function injectContentScript(tabId) {
+async function injectContentScript(tabId, frameId) {
+  const target = typeof frameId === "number" ? { tabId, frameIds: [frameId] } : { tabId };
   try {
     await chrome.scripting.insertCSS({
-      target: { tabId },
+      target,
       files: ["content/content.css"]
     });
   } catch {
     // CSS may already be present; executeScript below decides success.
   }
   await chrome.scripting.executeScript({
-    target: { tabId },
+    target,
     files: ["content/content.js"]
   });
 }
@@ -68,13 +69,24 @@ async function injectContentScript(tabId) {
  * Send a message to a tab, injecting the content script if the tab was open
  * before the extension was installed/reloaded.
  */
-async function sendToTab(tabId, message) {
+async function sendToTab(tabId, message, options = {}) {
+  const sendOptions = typeof options.frameId === "number" ? { frameId: options.frameId } : undefined;
   try {
-    return await chrome.tabs.sendMessage(tabId, message);
+    return await chrome.tabs.sendMessage(tabId, message, sendOptions);
   } catch {
-    await injectContentScript(tabId);
-    return chrome.tabs.sendMessage(tabId, message);
+    await injectContentScript(tabId, options.frameId);
+    return chrome.tabs.sendMessage(tabId, message, sendOptions);
   }
+}
+
+async function resolveActiveTab(sender) {
+  // A content script reports its own tab (works for iframes too), while an
+  // extension page opened inside a tab still has to use the real active tab.
+  if (sender?.tab?.id && !String(sender.url || "").startsWith("chrome-extension://")) {
+    return sender.tab;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab || null;
 }
 
 const BADGE_COLOR = {
@@ -121,19 +133,6 @@ async function updateBadgeForState(tabId, state) {
 /* Commands and context menu clicks                                    */
 /* ------------------------------------------------------------------ */
 
-chrome.commands.onCommand.addListener(async (command) => {
-  if (command !== "toggle-page-translation" && command !== "rescan-page") return;
-  try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id) return;
-    await sendToTab(tab.id, {
-      type: command === "toggle-page-translation" ? "TOGGLE_PAGE_TRANSLATION" : "RESCAN_PAGE"
-    });
-  } catch {
-    // Restricted pages (edge://, extension stores) cannot be scripted.
-  }
-});
-
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === MENU_SETTINGS) {
     void chrome.runtime.openOptionsPage();
@@ -143,7 +142,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === MENU_SELECTION) {
     const text = String(info.selectionText || "").trim();
     if (!text) return;
-    sendToTab(tab.id, { type: "SHOW_SELECTION_TRANSLATION", text }).catch(() => {
+    sendToTab(tab.id, { type: "SHOW_SELECTION_TRANSLATION", text }, { frameId: info.frameId }).catch(() => {
       void setBadge(tab.id, "!", BADGE_COLOR.error);
     });
   } else if (info.menuItemId === MENU_PAGE) {
@@ -224,8 +223,8 @@ const handlers = {
     await updateBadgeForState(sender.tab?.id, message.state);
     return { ok: true };
   },
-  async GET_ACTIVE_TAB_STATE() {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  async GET_ACTIVE_TAB_STATE(message, sender) {
+    const tab = await resolveActiveTab(sender);
     if (!tab?.id) return { ok: false, error: { message: "没有找到当前标签页。" } };
     try {
       const response = await sendToTab(tab.id, { type: "GET_PAGE_STATE" });
@@ -240,8 +239,8 @@ const handlers = {
       return { ok: true, tabId: tab.id, supported: false, url: tab.url || "", state: null };
     }
   },
-  async TOGGLE_ACTIVE_TAB() {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  async TOGGLE_ACTIVE_TAB(message, sender) {
+    const tab = await resolveActiveTab(sender);
     if (!tab?.id) return { ok: false, error: { message: "没有找到当前标签页。" } };
     try {
       const response = await sendToTab(tab.id, { type: "TOGGLE_PAGE_TRANSLATION" });
@@ -257,8 +256,8 @@ const handlers = {
       return { ok: true, tabId: tab.id, supported: false, url: tab.url || "", state: null };
     }
   },
-  async RESCAN_ACTIVE_TAB() {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  async RESCAN_ACTIVE_TAB(message, sender) {
+    const tab = await resolveActiveTab(sender);
     if (!tab?.id) return { ok: false, error: { message: "没有找到当前标签页。" } };
     try {
       const response = await sendToTab(tab.id, { type: "RESCAN_PAGE" });

@@ -5,14 +5,8 @@ import {
   isConfigured,
   DEFAULT_SETTINGS
 } from "../shared/settings.js";
-import {
-  SHORTCUT_TOGGLE,
-  SHORTCUT_RESCAN,
-  readShortcutMap,
-  openShortcutsSettings,
-  copyShortcutUrl,
-  shortcutsSettingsUrl
-} from "../shared/shortcuts.js";
+import { normalizeShortcuts, shortcutsEqual } from "../shared/shortcuts.js";
+import { createShortcutRecorder } from "../shared/shortcut-recorder.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -35,25 +29,33 @@ let flash = null;
 let flashTimer = 0;
 let pollTimer = 0;
 let actionBusy = false;
+let shortcutRecorder = null;
 
 function normalizeDisplayMode(value) {
   return DISPLAY_MODES.includes(value) ? value : "bilingual";
 }
 
-function normalizeSmartThreshold(value) {
+function normalizeSmartWordCount(value) {
   const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return 15;
-  return Math.min(500, Math.max(1, Math.round(numeric)));
+  if (!Number.isFinite(numeric)) return 3;
+  return Math.min(30, Math.max(1, Math.round(numeric)));
+}
+
+function normalizeSmartWordLength(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 10;
+  return Math.min(100, Math.max(1, Math.round(numeric)));
 }
 
 function modeHintText() {
   const mode = normalizeDisplayMode(settings.displayMode);
   if (mode === "only") return "仅显示译文，原文内容会暂时隐藏。";
   if (mode === "smart") {
-    const limit = normalizeSmartThreshold(settings.smartThreshold);
+    const count = normalizeSmartWordCount(settings.smartWordCount);
+    const length = normalizeSmartWordLength(settings.smartWordLength);
     return settings.smartShortMode === "translate"
-      ? `不超过 ${limit} 个字符的短文本只显示译文，其余仍为双语对照。`
-      : `不超过 ${limit} 个字符的短文本保持原文，其余为双语对照。`;
+      ? `连续不超过 ${count} 个单词且每个单词长度小于 ${length} 时只显示译文，其余双语对照。`
+      : `连续不超过 ${count} 个单词且每个单词长度小于 ${length} 时保持原文，其余双语对照。`;
   }
   return "译文显示在原文下方，原文保持不变。";
 }
@@ -117,7 +119,6 @@ function renderAutoTranslate() {
 
 function syncControls() {
   $("target-lang").value = settings.targetLang;
-  $("provider-mode").value = settings.providerMode === "backend" ? "backend" : "direct";
   $("selection-trigger").value = ["off", "direct", "icon", "ctrl", "alt", "shift"].includes(settings.selectionTrigger)
     ? settings.selectionTrigger
     : "icon";
@@ -196,6 +197,7 @@ function render() {
   syncControls();
   renderAction();
   renderStatus();
+  shortcutRecorder?.refresh();
 }
 
 function showFlash(text, tone = "", duration = 1800) {
@@ -292,9 +294,6 @@ function wireEvents() {
     });
   }
 
-  $("provider-mode").addEventListener("change", (event) => {
-    void patchSettings({ providerMode: event.target.value }, "已切换翻译服务");
-  });
   $("selection-trigger").addEventListener("change", (event) => {
     void patchSettings({ selectionTrigger: event.target.value }, "已保存划词设置");
   });
@@ -312,7 +311,6 @@ function wireEvents() {
     void chrome.runtime.openOptionsPage();
     window.close();
   });
-  $("open-shortcuts").addEventListener("click", () => void onOpenShortcuts());
 }
 
 async function onTranslateClick() {
@@ -347,29 +345,30 @@ async function onTranslateClick() {
   }
 }
 
-async function onOpenShortcuts() {
-  const opened = await openShortcutsSettings();
-  if (opened) {
-    window.close();
+async function onShortcutCommit(action, shortcut) {
+  const shortcuts = normalizeShortcuts({ ...settings.shortcuts, [action]: shortcut });
+  const other = action === "toggle" ? "rescan" : "toggle";
+  if (shortcut && shortcuts[other] && shortcutsEqual(shortcut, shortcuts[other])) {
+    showFlash("这个快捷键已被另一个动作使用，请换一个。", "error", 2600);
+    shortcutRecorder?.refresh();
     return;
   }
-  const url = shortcutsSettingsUrl();
-  if (await copyShortcutUrl()) {
-    showFlash(`无法自动打开，已复制地址：${url}`, "muted", 5000);
-  } else {
-    showFlash(`请手动打开：${url}`, "muted", 5000);
-  }
+  await patchSettings({ shortcuts }, "快捷键已保存");
+  shortcutRecorder?.refresh();
 }
 
-async function loadShortcuts() {
-  const map = await readShortcutMap();
-  $("shortcut-toggle").textContent = map[SHORTCUT_TOGGLE] || "未设置";
-  $("shortcut-rescan").textContent = map[SHORTCUT_RESCAN] || "未设置";
+function setupShortcutRecorder() {
+  shortcutRecorder = createShortcutRecorder({
+    buttons: { toggle: $("shortcut-toggle"), rescan: $("shortcut-rescan") },
+    getShortcuts: () => settings.shortcuts,
+    onCommit: (action, shortcut) => void onShortcutCommit(action, shortcut)
+  });
 }
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local" || !changes.settings?.newValue) return;
   settings = { ...DEFAULT_SETTINGS, ...changes.settings.newValue };
+  settings.shortcuts = normalizeShortcuts(changes.settings.newValue.shortcuts);
   render();
 });
 
@@ -378,10 +377,10 @@ async function boot() {
   settings = await getSettings();
   $("version").textContent = `v${chrome.runtime.getManifest().version}`;
   wireEvents();
+  setupShortcutRecorder();
   syncControls();
   render();
   await refreshPageState();
-  await loadShortcuts();
 }
 
 void boot().catch(() => {

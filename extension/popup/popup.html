@@ -36,13 +36,6 @@
       <h2 class="section-title">快捷设置</h2>
       <section class="card settings-card">
         <div class="setting-row">
-          <label for="provider-mode">翻译服务</label>
-          <select id="provider-mode" class="mini-select">
-            <option value="direct">DeepSeek 直连</option>
-            <option value="backend">自建后台</option>
-          </select>
-        </div>
-        <div class="setting-row">
           <label for="auto-translate">自动翻译</label>
           <select id="auto-translate" class="mini-select">
             <option value="off">关闭</option>
@@ -72,24 +65,19 @@
             <option value="shift">按住 Shift</option>
           </select>
         </div>
-      </section>
-
-      <section class="card shortcut-card">
-        <div class="shortcut-line">
-          <span>翻译 / 恢复当前页</span>
-          <kbd id="shortcut-toggle">未设置</kbd>
+        <div class="setting-row shortcut-row">
+          <span class="setting-label">翻译 / 恢复当前页</span>
+          <button id="shortcut-toggle" class="shortcut-button" type="button" aria-pressed="false" title="点击后按下快捷键">未设置</button>
         </div>
-        <div class="shortcut-line">
-          <span>补译当前页面</span>
-          <kbd id="shortcut-rescan">未设置</kbd>
+        <div class="setting-row shortcut-row">
+          <span class="setting-label">补译当前页面</span>
+          <button id="shortcut-rescan" class="shortcut-button" type="button" aria-pressed="false" title="点击后按下快捷键">未设置</button>
         </div>
-        <button id="open-shortcuts" class="text-button" type="button">修改快捷键</button>
+        <p class="shortcut-help">点右侧按钮后直接按键：Ctrl / Alt + 字母，或连按两次 / 三次任意键（如 Ctrl、J、空格；输入框打字时不触发）。Esc 取消，Backspace 清除。</p>
       </section>
 
       <footer class="footer">
         <button id="open-options" class="link-button" type="button">更多设置</button>
-        <span class="foot-sep" aria-hidden="true">·</span>
-        <span class="foot-note">快捷键由 Edge 扩展页管理</span>
       </footer>
     </main>
   </body>

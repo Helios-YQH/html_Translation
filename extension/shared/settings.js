@@ -1,4 +1,5 @@
 import { DEFAULT_LANGUAGE } from "./languages.js";
+import { normalizeShortcuts } from "./shortcuts.js";
 
 export const SETTINGS_KEY = "settings";
 export const CACHE_VERSION = "v1";
@@ -14,8 +15,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   hoverTranslate: "off", // "off" | "direct" | "ctrl" | "alt" | "shift"
   subtitleEnabled: true,
   displayMode: "bilingual", // "bilingual" | "only" | "smart"
-  smartThreshold: 15, // smart mode: text length at or below this is "short"
+  smartWordCount: 3, // smart mode: at most this many words...
+  smartWordLength: 10, // ...and every word shorter than this is "short text"
   smartShortMode: "original", // smart mode short text: "original" | "translate"
+  shortcuts: normalizeShortcuts(),
   autoTranslateSites: [], // hostnames where a page is translated automatically
   neverTranslateSites: [], // hostnames excluded from automatic translation
   autoTranslateLanguages: [], // source languages (e.g. "en") translated automatically
@@ -31,6 +34,7 @@ export async function getSettings() {
   const stored = await chrome.storage.local.get(SETTINGS_KEY);
   const saved = stored[SETTINGS_KEY] || {};
   const merged = { ...DEFAULT_SETTINGS, ...saved };
+  merged.shortcuts = normalizeShortcuts(saved.shortcuts);
   // Migrate the old boolean "划词翻译" switch to trigger modes.
   if (saved.selectionTrigger === undefined && saved.selectionEnabled === false) {
     merged.selectionTrigger = "off";
