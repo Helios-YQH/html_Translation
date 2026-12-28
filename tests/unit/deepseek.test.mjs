@@ -15,8 +15,28 @@ import {
 import {
   cacheKeyMaterial,
   chunkIndices,
-  sha256Hex
+  sha256Hex,
+  translateTexts
 } from "../../extension/background/engine.js";
+
+test("translation rejects a whitespace-only response and can retry the same text", async (t) => {
+  globalThis.chrome = {
+    storage: { local: { get: async () => ({ settings: { apiKey: "unit-test" } }) } }
+  };
+  t.after(() => { delete globalThis.chrome; });
+
+  let translation = " ";
+  const fetchImpl = async () => Response.json({
+    choices: [{
+      finish_reason: "stop",
+      message: { content: JSON.stringify({ translations: [translation] }) }
+    }]
+  });
+  await assert.rejects(translateTexts(["Hello"], "zh-CN", { fetchImpl }), { code: "MODEL_FORMAT" });
+  translation = "你好";
+  const result = await translateTexts(["Hello"], "zh-CN", { fetchImpl });
+  assert.deepEqual(result.translations, ["你好"]);
+});
 
 test("buildSystemPrompt names the target language and forbids extra labels/newlines", () => {
   const prompt = buildSystemPrompt("zh-CN");

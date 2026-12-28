@@ -1,7 +1,6 @@
 import http from "node:http";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
@@ -121,31 +120,36 @@ export async function startStaticServer(rootDir = FIXTURE_DIR) {
 
 export async function launchExtension({ headless = true, viewport = { width: 1440, height: 950 } } = {}) {
   const extensionPath = path.join(PROJECT_ROOT, "extension");
-  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), "blt-e2e-"));
-  const context = await chromium.launchPersistentContext(profileDir, {
-    channel: "msedge",
-    headless,
-    args: [
-      `--disable-extensions-except=${extensionPath}`,
-      `--load-extension=${extensionPath}`,
-      "--no-first-run",
-      "--autoplay-policy=no-user-gesture-required"
-    ],
-    viewport,
-    deviceScaleFactor: 1
-  });
-  let worker = context.serviceWorkers()[0];
-  if (!worker) worker = await context.waitForEvent("serviceworker", { timeout: 15000 });
-  const extensionId = new URL(worker.url()).host;
-  return {
-    context,
-    worker,
-    extensionId,
-    close: async () => {
-      await context.close().catch(() => {});
-      fs.rmSync(profileDir, { recursive: true, force: true });
-    }
-  };
+  const resultsDir = path.join(PROJECT_ROOT, "test-results");
+  fs.mkdirSync(resultsDir, { recursive: true });
+  const profileDir = fs.mkdtempSync(path.join(resultsDir, "blt-e2e-"));
+  let context;
+  async function close() {
+    await context?.close().catch(() => {});
+    fs.rmSync(profileDir, { recursive: true, force: true });
+  }
+  try {
+    context = await chromium.launchPersistentContext(profileDir, {
+      channel: process.env.BLT_BROWSER_CHANNEL || "chromium",
+      executablePath: process.env.BLT_BROWSER_EXECUTABLE || undefined,
+      headless,
+      ignoreDefaultArgs: ["--disable-extensions"],
+      args: [
+        `--disable-extensions-except=${extensionPath}`,
+        `--load-extension=${extensionPath}`,
+        "--no-first-run",
+        "--autoplay-policy=no-user-gesture-required"
+      ],
+      viewport,
+      deviceScaleFactor: 1
+    });
+    const worker = context.serviceWorkers()[0] ||
+      await context.waitForEvent("serviceworker", { timeout: 15000 });
+    return { context, worker, extensionId: new URL(worker.url()).host, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
 export async function setExtensionSettings(worker, patch) {

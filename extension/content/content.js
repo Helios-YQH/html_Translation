@@ -1250,7 +1250,7 @@
   function hoverBlockFromTarget(target) {
     let element = target && target.nodeType === Node.ELEMENT_NODE ? target : target?.parentElement;
     while (element && element !== document.body && element !== document.documentElement) {
-      if (element.matches?.(PAGE_SKIP_SELECTOR)) return null;
+      if (element.matches?.(PAGE_SCAN_SKIP_SELECTOR)) return null;
       const display = getComputedStyle(element).display;
       if (isBlockLevelDisplay(display)) {
         if (display === "flex" || display === "inline-flex" || display === "grid" || display === "inline-grid") {
@@ -1326,6 +1326,7 @@
   /* Bilingual page translation                                          */
   /* ------------------------------------------------------------------ */
 
+  const PAGE_UI_SELECTOR = "[data-blt-translation], bilingual-lens-ui, bilingual-lens-captions";
   const PAGE_SKIP_SELECTOR = [
     "script",
     "style",
@@ -1354,18 +1355,17 @@
     ".notranslate",
     "[aria-hidden='true']",
     "[role='textbox']",
-    "[data-blt-translation]",
-    "[data-blt-state]",
-    "bilingual-lens-ui",
-    "bilingual-lens-captions"
+    PAGE_UI_SELECTOR
   ].join(",");
+  const TRANSLATED_BLOCK_SELECTOR = "[data-blt-state]";
+  const PAGE_SCAN_SKIP_SELECTOR = `${PAGE_SKIP_SELECTOR},${TRANSLATED_BLOCK_SELECTOR}`;
 
   const page = {
     active: false,
     status: "idle", // idle | translating | done | error
     targetLang: null,
     total: 0,
-    done: 0,
+    translations: new Map(),
     error: null,
     token: 0,
     running: null,
@@ -1441,7 +1441,7 @@
    * renders each placeholder as the literal text "[公式]" instead of trying to
    * clone MathJax's rendered DOM into the translated sentence.
    */
-  function extractBlockContent(root) {
+  function extractBlockContent(root, original) {
     const parts = [];
     const math = [];
     let mathIndex = 0;
@@ -1452,7 +1452,11 @@
       }
       if (node.nodeType !== Node.ELEMENT_NODE) return;
       const el = node;
-      if (el.matches("[data-blt-translation], bilingual-lens-ui, bilingual-lens-captions")) return;
+      if (el.matches(PAGE_UI_SELECTOR)) return;
+      if (el === original) {
+        for (const child of original.childNodes) walk(child);
+        return;
+      }
       if (el.matches(MATH_SOURCE_SELECTOR)) return;
       if (isMathElement(el)) {
         mathIndex += 1;
@@ -1611,6 +1615,27 @@
     return languages.some((value) => String(value || "").trim().toLowerCase().split(/[-_]/)[0] === langBase);
   }
 
+  function readPageBlock(block, displayCache, original) {
+    if (!document.body?.contains(block)) return null;
+    // A translated block marks itself so the text walker skips it. Its
+    // ancestors can still make it ineligible after a site moves the block.
+    if (block.closest(PAGE_SKIP_SELECTOR) ||
+        block.parentElement?.closest(TRANSLATED_BLOCK_SELECTOR) ||
+        isProtectedVirtualListText(block)) return null;
+    const style = getComputedStyle(block);
+    if (!isBlockLevelDisplay(style.display) || style.display === "flex" || style.display === "grid" ||
+        style.visibility === "hidden" || block.getClientRects().length === 0 ||
+        hasBlockLevelChild(block, displayCache)) return null;
+
+    const { text, math } = extractBlockContent(block, original);
+    if (text.length < 2 || text.length > MAX_BLOCK_CHARS || !/\p{L}/u.test(text)) return null;
+    if (targetIsChinese() && isMostlyChineseText(text)) return null;
+    if (normalizeDisplayMode(settings.displayMode) === "smart" &&
+        normalizeSmartShortMode(settings.smartShortMode) === "original" &&
+        isSmartShortText(text)) return null;
+    return { el: block, text, math };
+  }
+
   /**
    * Collect untranslated text blocks using layout-aware text-node grouping.
    *
@@ -1621,7 +1646,7 @@
    */
   function collectPageBlocks(maxNew) {
     if (!document.body) return [];
-    const groups = new Map();
+    const groups = new Set();
     const displayCache = new WeakMap();
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node;
@@ -1633,7 +1658,7 @@
       // MathML text is handled as an atomic placeholder by extractBlockContent.
       if (parent.closest(MATH_SELECTOR)) continue;
       if (isProtectedVirtualListText(parent)) continue;
-      if (parent.closest(PAGE_SKIP_SELECTOR)) continue;
+      if (parent.closest(PAGE_SCAN_SKIP_SELECTOR)) continue;
       const parentStyle = getComputedStyle(parent);
       if (parentStyle.display === "none" || parentStyle.visibility === "hidden") continue;
       if (parent.getClientRects().length === 0) continue;
@@ -1647,47 +1672,15 @@
       if (blockDisplay === "flex" || blockDisplay === "inline-flex" || blockDisplay === "grid" || blockDisplay === "inline-grid") {
         continue;
       }
-      if (block.closest(PAGE_SKIP_SELECTOR)) continue;
-      if (block.dataset && block.dataset.bltState) continue;
-      let nodes = groups.get(block);
-      if (!nodes) {
-        nodes = [];
-        groups.set(block, nodes);
-      }
-      nodes.push(node);
+      groups.add(block);
     }
 
     const results = [];
-    const displayMode = normalizeDisplayMode(settings.displayMode);
-    const smartShortMode = normalizeSmartShortMode(settings.smartShortMode);
-    for (const [block] of groups) {
+    for (const block of groups) {
       if (results.length >= maxNew) break;
-      if (!block.isConnected) continue;
-      if (block.closest(PAGE_SKIP_SELECTOR)) continue;
-      if (block.dataset && block.dataset.bltState) continue;
-      if (hasBlockLevelChild(block, displayCache)) continue;
-      const style = getComputedStyle(block);
-      if (style.display === "none" || style.visibility === "hidden") continue;
-      if (block.getClientRects().length === 0) continue;
-
-      const content = extractBlockContent(block);
-      const text = content.text;
-      if (!text || text.length < 2) continue;
-      if (!/\p{L}/u.test(text)) continue;
-      if (text.length > MAX_BLOCK_CHARS) continue;
-      // 原文已经是中文（且目标也是中文）时不再翻译，避免中文界面被重复一遍。
-      if (targetIsChinese() && isMostlyChineseText(text)) continue;
-      // 智能处理: leave short text untouched (default) or show translation only
-      // for it. Longer blocks keep the normal bilingual layout.
-      if (
-        displayMode === "smart" &&
-        smartShortMode === "original" &&
-        isSmartShortText(text)
-      ) {
-        continue;
-      }
-      if (block === document.body && hasBlockLevelChild(block, displayCache)) continue;
-      results.push({ el: block, text, math: content.math });
+      if (page.translations.has(block)) continue;
+      const item = readPageBlock(block, displayCache);
+      if (item) results.push(item);
     }
     return results;
   }
@@ -1718,7 +1711,7 @@
       status: page.status,
       targetLang: page.targetLang || settings.targetLang,
       total: page.total,
-      done: page.done,
+      done: page.translations.size,
       error: page.error,
       pageLang: String(document.documentElement.lang || "").trim().slice(0, 40),
       pageHost: String(location.hostname || "")
@@ -1865,42 +1858,52 @@
     unclippedElements.clear();
   }
 
-  function insertPageTranslation(element, translation, math = [], { replace = false } = {}) {
+  function insertPageTranslation({ el: element, text, math }, translation, { replace = false } = {}) {
     const span = makeTranslationSpan(translation, page.targetLang || settings.targetLang, math);
     // Per product requirement: the translation always sits directly below the
     // original text, inheriting that block's typography and color. The CSS is
     // intentionally transparent so it reads as one continuous passage.
+    let original = null;
     if (replace) {
       // "仅译文" and smart mode's short-translation option: tuck the original
       // content into a hidden wrapper instead of deleting it, so switching
       // back to bilingual mode can restore the exact original DOM.
-      const original = document.createElement("span");
+      original = document.createElement("span");
       original.setAttribute("data-blt-original", "1");
       while (element.firstChild) original.appendChild(element.firstChild);
       element.appendChild(original);
     }
     element.appendChild(span);
+    element.dataset.bltState = "done";
+    page.translations.set(element, { text, span, original });
     revealClippedTranslation(element, span);
-    return span;
   }
 
-  function removePageTranslations() {
-    document.querySelectorAll("[data-blt-translation]").forEach((node) => node.remove());
-    document.querySelectorAll("[data-blt-original]").forEach((wrapper) => {
-      if (wrapper.parentNode) wrapper.replaceWith(...wrapper.childNodes);
-    });
-    document.querySelectorAll("[data-blt-state]").forEach((element) => {
-      element.removeAttribute("data-blt-state");
-    });
-    restoreUnclippedElements();
+  function removePageTranslation(element, { span, original }) {
+    span.remove();
+    if (original?.parentNode) original.replaceWith(...original.childNodes);
+    element.removeAttribute("data-blt-state");
+    page.translations.delete(element);
+  }
+
+  function refreshPageTranslations() {
+    const displayCache = new WeakMap();
+    for (const [element, entry] of page.translations) {
+      const { span, original, text } = entry;
+      if (span.parentNode !== element ||
+          (original && original.parentNode !== element) ||
+          readPageBlock(element, displayCache, original)?.text !== text) {
+        removePageTranslation(element, entry);
+      }
+    }
   }
 
   function schedulePageScan() {
-    if (!page.active || page.autoPaused) return;
+    if (!page.active) return;
     clearTimeout(page.scanTimer);
     page.scanTimer = window.setTimeout(() => {
       page.scanTimer = 0;
-      if (page.active && !page.autoPaused) {
+      if (page.active) {
         void processPageQueue();
       }
     }, PAGE_SCAN_DEBOUNCE_MS);
@@ -1909,42 +1912,20 @@
   function attachPageObserver() {
     if (page.observer) return;
     page.observer = new MutationObserver((mutations) => {
-      if (!page.active || page.autoPaused) return;
-      let relevant = false;
+      if (!page.active) return;
       for (const mutation of mutations) {
-        if (mutation.type === "characterData") {
-          const parent = mutation.target.parentElement;
-          if (!parent || parent.closest("[data-blt-translation], bilingual-lens-ui, bilingual-lens-captions")) {
-            continue;
-          }
-          relevant = true;
+        const target = mutation.target;
+        const element = target.nodeType === Node.ELEMENT_NODE ? target : target.parentElement;
+        if (!element || element.closest(PAGE_UI_SELECTOR)) continue;
+        if (mutation.type === "characterData" || mutation.removedNodes.length > 0 ||
+            [...mutation.addedNodes].some((node) =>
+              node.nodeType === Node.ELEMENT_NODE ? !node.matches(PAGE_UI_SELECTOR) :
+                node.nodeType === Node.TEXT_NODE && node.nodeValue.trim()
+            )) {
+          schedulePageScan();
           break;
         }
-        if (
-          mutation.target &&
-          mutation.target.nodeType === Node.ELEMENT_NODE &&
-          mutation.target.closest("[data-blt-translation], bilingual-lens-ui, bilingual-lens-captions")
-        ) {
-          continue;
-        }
-        for (const added of mutation.addedNodes) {
-          if (added.nodeType === Node.ELEMENT_NODE) {
-            if (added.closest("[data-blt-translation], bilingual-lens-ui, bilingual-lens-captions")) {
-              continue;
-            }
-            relevant = true;
-            break;
-          }
-          if (added.nodeType === Node.TEXT_NODE && added.nodeValue && added.nodeValue.trim()) {
-            const addedParent = added.parentElement;
-            if (addedParent && addedParent.closest("[data-blt-translation]")) continue;
-            relevant = true;
-            break;
-          }
-        }
-        if (relevant) break;
       }
-      if (relevant) schedulePageScan();
     });
     page.observer.observe(document.documentElement, {
       childList: true,
@@ -1955,10 +1936,14 @@
 
   function processPageQueue() {
     if (!page.active) return Promise.resolve();
+    if (page.running || page.autoPaused) {
+      refreshPageTranslations();
+    }
     if (page.running) {
       page.rerun = true;
       return page.running;
     }
+    if (page.autoPaused) return Promise.resolve();
     const runToken = page.token;
     const run = (async () => {
       // Yield once so `page.running` is assigned before an empty scan can
@@ -1970,6 +1955,8 @@
         do {
           page.rerun = false;
           if (!page.active || page.token !== runToken) return;
+          refreshPageTranslations();
+          page.total = page.translations.size;
           const remaining = MAX_BLOCKS_PER_PAGE - page.total;
           if (remaining <= 0) break;
           const items = collectPageBlocks(remaining);
@@ -1979,41 +1966,32 @@
           emitPageProgress();
           const displayMode = normalizeDisplayMode(settings.displayMode);
           const smartShortMode = normalizeSmartShortMode(settings.smartShortMode);
-          const batches = batchPageItems(items);
-          for (const batch of batches) {
+          for (const queued of batchPageItems(items)) {
             if (!page.active || page.token !== runToken) return;
-            let response;
-            try {
-              response = await translateViaBackground(
-                batch.map((item) => item.text),
-                page.targetLang,
-                "page"
-              );
-            } catch (error) {
-              for (const item of batch) {
-                if (item.el.isConnected) item.el.dataset.bltState = "failed";
-              }
-              throw error;
-            }
+            const beforeRequest = new WeakMap();
+            const batch = queued.filter(({ el, text }) => readPageBlock(el, beforeRequest)?.text === text);
+            if (!batch.length) continue;
+            const response = await translateViaBackground(
+              batch.map((item) => item.text),
+              page.targetLang,
+              "page"
+            );
             if (!page.active || page.token !== runToken) return;
-            batch.forEach((item, index) => {
-              if (!item.el.isConnected) return;
+            const afterRequest = new WeakMap();
+            for (const [index, queuedItem] of batch.entries()) {
+              const item = readPageBlock(queuedItem.el, afterRequest);
+              if (item?.text !== queuedItem.text) continue;
               const translation = String(response.translations[index] || "").trim();
-              if (!translation) {
-                item.el.dataset.bltState = "failed";
-                return;
-              }
               const replace =
                 displayMode === "only" ||
                 (displayMode === "smart" &&
                   smartShortMode === "translate" &&
                   isSmartShortText(item.text));
-              insertPageTranslation(item.el, translation, item.math || [], { replace });
-              item.el.dataset.bltState = "done";
-              page.done += 1;
-            });
+              insertPageTranslation(item, translation, { replace });
+            }
             emitPageProgress();
           }
+          page.total = page.translations.size;
           if (page.total >= MAX_BLOCKS_PER_PAGE && !page.limitToastShown) {
             page.limitToastShown = true;
             if (collectPageBlocks(1).length > 0) {
@@ -2066,7 +2044,6 @@
     page.status = "translating";
     page.targetLang = settings.targetLang;
     page.total = 0;
-    page.done = 0;
     page.error = null;
     page.autoPaused = false;
     page.rerun = false;
@@ -2086,7 +2063,6 @@
     page.autoPaused = false;
     page.rerun = false;
     page.total = 0;
-    page.done = 0;
     clearTimeout(page.scanTimer);
     page.scanTimer = 0;
     if (page.observer) {
@@ -2094,7 +2070,8 @@
       page.observer = null;
     }
     page.running = null;
-    removePageTranslations();
+    for (const [element, entry] of page.translations) removePageTranslation(element, entry);
+    restoreUnclippedElements();
     if (!silent) emitPageProgress();
   }
 
@@ -2134,10 +2111,10 @@
       void restartPageTranslation();
       return;
     }
-    const before = page.done;
+    const before = new Set(page.translations.values());
     await processPageQueue();
     if (!page.active || page.status === "error") return;
-    const added = page.done - before;
+    const added = [...page.translations.values()].filter((entry) => !before.has(entry)).length;
     if (added > 0) {
       showToast(`已补译 ${added} 段。`);
     } else if (page.total >= MAX_BLOCKS_PER_PAGE) {
