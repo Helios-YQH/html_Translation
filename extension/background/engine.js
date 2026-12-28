@@ -169,7 +169,7 @@ export async function translateTexts(rawTexts, targetLang, options = {}) {
   const misses = [];
   let cacheHits = 0;
   uniqueTexts.forEach((text, index) => {
-    if (typeof cached[index] === "string") {
+    if (typeof cached[index] === "string" && cached[index].trim()) {
       resultByText.set(text, cached[index]);
       cacheHits += 1;
     } else {
@@ -192,6 +192,9 @@ export async function translateTexts(rawTexts, targetLang, options = {}) {
     );
     if (translations.length !== chunk.length) {
       throw new TranslateError("MODEL_FORMAT", "模型返回的译文数量不一致，请重试。");
+    }
+    if (translations.some((translation) => !translation.trim())) {
+      throw new TranslateError("MODEL_FORMAT", "翻译服务返回了空译文，请重试。");
     }
     const now = Date.now();
     const entries = [];

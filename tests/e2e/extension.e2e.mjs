@@ -1,12 +1,10 @@
 /**
- * End-to-end acceptance test for Bilingual Lens in real Microsoft Edge (headless new
- * mode) with the unpacked extension and the real DeepSeek API.
- *
- * Run: npm run test:e2e
- * Requires: backend/.env with DEEPSEEK_API_KEY (or DEEPSEEK_API_KEY in env).
- * No key is ever printed.
+ * Run the unpacked extension in Chromium with a deterministic local provider.
+ * npm run test:live opts into DeepSeek using DEEPSEEK_API_KEY.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { createServer as createBackendServer } from "../../backend/server.mjs";
 import {
@@ -35,31 +33,83 @@ function chineseRatio(text) {
   return chars.length ? han / chars.length : 0;
 }
 
+const live = process.argv.includes("--live");
+const translationMarker = "[data-blt-translation]";
+const mockTranslation = (text) => {
+  const id = createHash("sha256").update(text).digest("hex").slice(0, 8);
+  const formulas = text.match(/\[\[MATH_\d+\]\]/g) || [];
+  return `本段是用于验证人工智能翻译功能和双语阅读的测试译文。${id} ${formulas.join(" ")}`.trim();
+};
+
+async function saveScreenshot(page, name) {
+  if (process.env.BLT_SCREENSHOTS !== "1") return;
+  const directory = path.join(PROJECT_ROOT, "test-results", "screenshots");
+  await mkdir(directory, { recursive: true });
+  await page.screenshot({ path: path.join(directory, name) });
+}
+
+const key = live ? await deepSeekKeyFromEnv() : "local-e2e-provider";
 const server = await startStaticServer();
-const browser = await launchExtension({ headless: true, viewport: { width: 1440, height: 1000 } });
+let browser;
 let backendServer = null;
 let secondaryPage = null;
 
 try {
+  const backendLogs = [];
+  let beforeMockTranslation;
+  backendServer = createBackendServer({
+    env: {
+      ...(live ? readEnvFile(path.join(PROJECT_ROOT, "backend", ".env")) : {}),
+      DEEPSEEK_API_KEY: key,
+      ACCESS_TOKEN: "e2e-backend-token",
+      RATE_LIMIT_PER_MINUTE: "1000",
+      LOG_REQUESTS: "1",
+      HOST: "127.0.0.1"
+    },
+    log: (line) => backendLogs.push(line),
+    fetchImpl: live ? fetch : async (url, { body }) => {
+      const request = JSON.parse(body);
+      const texts = JSON.parse(request.messages.at(-1).content);
+      await beforeMockTranslation?.(texts);
+      return Response.json({
+        choices: [{
+          finish_reason: "stop",
+          message: { content: JSON.stringify({ translations: texts.map(mockTranslation) }) }
+        }],
+        usage: { prompt_tokens: 80, completion_tokens: 40, total_tokens: 120 }
+      });
+    }
+  });
+  await new Promise((resolve, reject) => {
+    backendServer.once("error", reject);
+    backendServer.listen(0, "127.0.0.1", resolve);
+  });
+  const backendUrl = `http://127.0.0.1:${backendServer.address().port}`;
+  browser = await launchExtension({ viewport: { width: 1440, height: 1000 } });
   const { worker, context, extensionId } = browser;
-  const key = await deepSeekKeyFromEnv();
+  await context.route(/^https?:\/\//, (route) =>
+    [server.url, backendUrl].includes(new URL(route.request().url()).origin)
+      ? route.continue() : route.abort()
+  );
 
   const manifest = await worker.evaluate(() => chrome.runtime.getManifest());
+  const packageInfo = JSON.parse(await readFile(path.join(PROJECT_ROOT, "package.json"), "utf8"));
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.action.default_popup, undefined, "one-click action must not open a popup");
+  assert.equal(manifest.version, packageInfo.version);
+  assert.equal(manifest.action.default_popup, "popup/popup.html");
   assert.equal(manifest.options_ui.page, "options/options.html");
   assert.equal(manifest.permissions.includes("activeTab"), true);
-  pass("manifest: MV3, no popup, toolbar icon is one-click");
+  pass("manifest loads the toolbar popup and options page");
 
   await setExtensionSettings(worker, {
     targetLang: "zh-CN",
     selectionEnabled: true,
     subtitleEnabled: true,
-    providerMode: "direct",
-    apiKey: key,
+    providerMode: live ? "direct" : "backend",
+    apiKey: live ? key : "",
     model: "deepseek-chat",
-    backendUrl: "http://127.0.0.1:8787",
-    backendToken: ""
+    backendUrl,
+    backendToken: "e2e-backend-token"
   });
 
   /* ------------------------------------------------------------------ */
@@ -74,7 +124,7 @@ try {
   assert.ok(Number.isInteger(tabId), "active tab id");
 
   const ping = await sendToTab(worker, tabId, { type: "PING" });
-  assert.deepEqual(ping, { ok: true, version: "1.2.0" });
+  assert.deepEqual(ping, { ok: true, version: manifest.version });
   const originalSnapshot = await page.evaluate(() => ({
     text: document.querySelector(".answer").textContent,
     spans: document.querySelectorAll("[data-blt-translation]").length
@@ -106,7 +156,7 @@ try {
   const doneState = await waitForPageDone(worker, tabId, 180000);
   assert.equal(doneState.done, doneState.total);
   assert.ok(doneState.total >= 16, `expected a meaningful number of translated blocks, got ${doneState.total}`);
-  pass(`one-click full page translated (${doneState.done}/${doneState.total} blocks, real DeepSeek)`);
+  pass(`one-click full page translated (${doneState.done}/${doneState.total} blocks)`);
   const fabDone = await page.evaluate(() => {
     const el = document.querySelector("bilingual-lens-ui")?.shadowRoot?.getElementById("blt-fab");
     return { status: el?.dataset.status, title: el?.title };
@@ -226,8 +276,7 @@ try {
   assert.ok(articleTextAfter.length > originalSnapshot.text.length + 100, "original and translation coexist");
   pass("original text remains intact alongside translation");
 
-  await page.screenshot({ path: path.join(PROJECT_ROOT, "docs", "screenshots", "bilingual-dark-page.png") });
-  pass("screenshot saved: docs/screenshots/bilingual-dark-page.png");
+  await saveScreenshot(page, "bilingual-dark-page.png");
 
   /* ------------------------------------------------------------------ */
   /* 2. Dynamic content inserted after initial translation               */
@@ -405,7 +454,7 @@ try {
   assert.ok(navReport.heading.trim().length > 0, "Contents heading should be translated");
   assert.ok(chineseRatio(navReport.samples.join("")) > 0.2);
   pass(`Wikipedia Contents/nav translated (${navReport.translated} navigation items; e.g. ${navReport.samples[1]?.slice(0, 20)})`);
-  await wikiNavPage.screenshot({ path: path.join(PROJECT_ROOT, "docs", "screenshots", "wikipedia-navigation.png") });
+  await saveScreenshot(wikiNavPage, "wikipedia-navigation.png");
   await wikiNavPage.close();
 
   const wikiMathPage = await context.newPage();
@@ -436,8 +485,8 @@ try {
       mathPreserved: [...document.querySelectorAll("#mwAf4 math")].filter(
         (math) => !math.closest("[data-blt-translation]")
       ).length,
-      firstInlineMathClones: first?.querySelectorAll("math").length || 0,
-      secondInlineMathClones: second?.querySelectorAll("math").length || 0,
+      firstFormulaMarkers: first?.querySelectorAll("[data-blt-math-placeholder]").length || 0,
+      secondFormulaMarkers: second?.querySelectorAll("[data-blt-math-placeholder]").length || 0,
       placeholderLeaks: [...document.querySelectorAll("[data-blt-translation]")].some((el) =>
         el.textContent.includes("[[MATH_")
       )
@@ -447,12 +496,12 @@ try {
   assert.ok(chineseRatio(mathReport.secondFormulaParagraph) > 0.2, "formula paragraph 2 should now be translated");
   assert.ok(chineseRatio(mathReport.polynomialParagraph) > 0.2);
   assert.equal(mathReport.mathPreserved, mathBefore.mathNodes, "original MathML should remain untouched");
-  assert.match(mathReport.firstFormulaParagraph, /7x|\u2212|4x/, "formula notation should be carried into the translation");
-  assert.ok(mathReport.firstInlineMathClones >= 3, "inline formulas should be rendered as MathML inside the translation");
-  assert.ok(mathReport.secondInlineMathClones >= 2, "second formula paragraph should also keep inline math");
+  assert.match(mathReport.firstFormulaParagraph, /\[公式\]/);
+  assert.ok(mathReport.firstFormulaMarkers >= 3);
+  assert.ok(mathReport.secondFormulaMarkers >= 2);
   assert.equal(mathReport.placeholderLeaks, false, "no raw placeholder tokens should leak into rendered text");
-  pass(`Wikipedia formula-bearing paragraphs translated (${mathReport.total} blocks); translations contain ${mathReport.firstInlineMathClones} inline MathML formulas and no placeholder text`);
-  await wikiMathPage.screenshot({ path: path.join(PROJECT_ROOT, "docs", "screenshots", "wikipedia-math.png") });
+  pass(`Wikipedia paragraphs retain their formulas and show formula markers in translations (${mathReport.total} blocks)`);
+  await saveScreenshot(wikiMathPage, "wikipedia-math.png");
   await wikiMathPage.close();
 
   const wikiTransformerPage = await context.newPage();
@@ -478,10 +527,10 @@ try {
     return {
       paragraphFlags: Object.fromEntries(ids.map((id) => [id, Boolean(document.getElementById(id)?.querySelector("[data-blt-translation]"))])),
       p80Text: text?.textContent || "",
-      p80InlineMathClones: text?.querySelectorAll("math").length || 0,
+      p80FormulaMarkers: text?.querySelectorAll("[data-blt-math-placeholder]").length || 0,
       p80DisplayMathInTranslation: text?.querySelectorAll(".mwe-math-element-block").length || 0,
       originalDisplayMath: document.querySelectorAll("#mwA80 .mwe-math-element-block").length,
-      captionInlineMathClones: caption?.querySelectorAll("math").length || 0,
+      captionFormulaMarkers: caption?.querySelectorAll("[data-blt-math-placeholder]").length || 0,
       translationsInsideMath: document.querySelectorAll("math [data-blt-translation]").length,
       placeholderLeaks: [...document.querySelectorAll("[data-blt-translation]")].some((el) =>
         el.textContent.includes("[[MATH_")
@@ -492,14 +541,14 @@ try {
     assert.equal(isTranslated, true, `${id} should be translated (was missing in the reported screenshot)`);
   }
   assert.ok(chineseRatio(transformerReport.p80Text) > 0.2);
-  assert.ok(transformerReport.p80InlineMathClones >= 3, "inline math in the FFN paragraph should be cloned into its translation");
+  assert.ok(transformerReport.p80FormulaMarkers >= 3);
   assert.equal(transformerReport.p80DisplayMathInTranslation, 0, "display math must not be duplicated inside the translation");
   assert.equal(transformerReport.originalDisplayMath, transformerBefore.displayMath, "the single-line display formula must remain untouched");
-  assert.ok(transformerReport.captionInlineMathClones >= 1, "figure caption inline math should be preserved");
+  assert.ok(transformerReport.captionFormulaMarkers >= 1);
   assert.equal(transformerReport.translationsInsideMath, 0, "standalone math must not receive a translation");
   assert.equal(transformerReport.placeholderLeaks, false);
-  pass("Transformer (deep learning) regression: all five previously missing paragraphs translated; inline MathML is cloned into translations and standalone display formulas stay untranslated");
-  await wikiTransformerPage.screenshot({ path: path.join(PROJECT_ROOT, "docs", "screenshots", "wikipedia-transformer-math.png") });
+  pass("Transformer paragraphs and figure captions translate while source formulas stay intact");
+  await saveScreenshot(wikiTransformerPage, "wikipedia-transformer-math.png");
   await wikiTransformerPage.close();
 
   /* ------------------------------------------------------------------ */
@@ -548,8 +597,8 @@ try {
   assert.match(videoState.orig, /quick brown fox/);
   assert.ok(chineseRatio(videoState.trans) > 0.25);
   pass(`native captions: ${videoState.orig} -> ${videoState.trans}`);
-  pass("bilingual overlay shown; native captions are hidden by the injected ::cue rule (checked visually in screenshot)");
-  await videoPage.screenshot({ path: path.join(PROJECT_ROOT, "docs", "screenshots", "video-bilingual-subtitles.png") });
+  pass("bilingual overlay activates the suppression class for native captions");
+  await saveScreenshot(videoPage, "video-bilingual-subtitles.png");
 
   await videoPage.evaluate(() => {
     const video = document.querySelector("#video");
@@ -668,14 +717,17 @@ try {
   /* 8. Minimal options page + real connection test via UI               */
   /* ------------------------------------------------------------------ */
   console.log("\n[8] Minimal options page");
-  await setExtensionSettings(worker, { providerMode: "direct", apiKey: key, backendToken: "" });
   await secondaryPage.bringToFront();
   await secondaryPage.reload();
   await secondaryPage.waitForSelector("#settings-form");
   assert.equal(await secondaryPage.locator("h1").first().textContent(), "\u53cc\u8bed\u955c");
   assert.equal(await secondaryPage.locator("#stat-requests").count(), 0, "no dashboard/statistics panel");
   assert.equal(await secondaryPage.locator(".sidebar").count(), 0, "no dashboard sidebar");
-  assert.equal(await secondaryPage.locator("#api-key").inputValue(), key);
+  if (live) {
+    assert.ok(await secondaryPage.locator("#api-key").inputValue() === key);
+  } else {
+    assert.equal(await secondaryPage.locator("#backend-url").inputValue(), backendUrl);
+  }
   await secondaryPage.locator("#test-button").click();
   await waitFor(
     async () =>
@@ -687,26 +739,13 @@ try {
   );
   const testStatus = await secondaryPage.locator("#status").textContent();
   assert.match(testStatus, /\u8fde\u63a5\u6210\u529f/);
-  pass("options page is a single minimal form and live connection test succeeds");
-  await secondaryPage.screenshot({ path: path.join(PROJECT_ROOT, "docs", "screenshots", "minimal-options.png") });
+  pass("the options page tests the configured translation connection");
+  await saveScreenshot(secondaryPage, "minimal-options.png");
 
   /* ------------------------------------------------------------------ */
   /* 9. Optional backend proxy, real DeepSeek, CORS + token             */
   /* ------------------------------------------------------------------ */
   console.log("\n[9] Optional self-hosted backend proxy");
-  const backendLogs = [];
-  const backendEnv = {
-    ...readEnvFile(path.join(PROJECT_ROOT, "backend", ".env")),
-    ACCESS_TOKEN: "e2e-backend-token",
-    RATE_LIMIT_PER_MINUTE: "1000",
-    LOG_REQUESTS: "1",
-    HOST: "127.0.0.1"
-  };
-  backendServer = createBackendServer({ env: backendEnv, log: (line) => backendLogs.push(line) });
-  await new Promise((resolve) => backendServer.listen(0, "127.0.0.1", resolve));
-  const backendPort = backendServer.address().port;
-  const backendUrl = `http://127.0.0.1:${backendPort}`;
-
   await setExtensionSettings(worker, {
     providerMode: "backend",
     backendUrl,
@@ -715,7 +754,7 @@ try {
   const backendTest = await secondaryPage.evaluate(() => chrome.runtime.sendMessage({ type: "TEST_CONNECTION" }));
   assert.equal(backendTest.ok, true, `backend connection failed: ${JSON.stringify(backendTest.error)}`);
   assert.ok(String(backendTest.sample).trim().length > 0);
-  pass("extension -> local backend (CORS + bearer token) -> DeepSeek works");
+  pass("extension sends translations through the local backend with a bearer token");
 
   await setExtensionSettings(worker, { backendToken: "wrong-token" });
   const badTokenTest = await secondaryPage.evaluate(() => chrome.runtime.sendMessage({ type: "TEST_CONNECTION" }));
@@ -738,14 +777,135 @@ try {
 
   const backendLogText = backendLogs.join("\n");
   assert.ok(backendLogs.length > 0);
-  assert.doesNotMatch(backendLogText, new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.ok(!backendLogText.includes(key), "backend logs must not contain the upstream key");
   assert.doesNotMatch(backendLogText, /Reading Without Losing the Original|Bilingual reading lets/);
   pass("backend logs contain only method/path/status/duration (no keys, no page text)");
+
+  if (!live) {
+    console.log("\n[10] Dynamic text replacement and delayed responses");
+    const dynamicPage = await context.newPage();
+    await dynamicPage.goto(server.url + "/simple-en.html");
+    await dynamicPage.bringToFront();
+    const dynamicTab = await getActiveTabId(worker);
+    const initialText = "The same paragraph will be updated without replacing its text node.";
+    const updatedText = "The paragraph now reports a newer story.";
+    await dynamicPage.evaluate((text) => {
+      const paragraph = document.createElement("p");
+      paragraph.id = "dynamic-source";
+      paragraph.append(text);
+      document.body.replaceChildren(paragraph);
+    }, initialText);
+    const translation = dynamicPage.locator(`#dynamic-source > ${translationMarker}`);
+    const expectTranslation = (text) => translation.filter({ hasText: mockTranslation(text) })
+      .waitFor({ state: "visible", timeout: 8000 });
+    await dynamicPage.locator("#blt-fab").click();
+    await expectTranslation(initialText);
+    await dynamicPage.locator("#dynamic-source").evaluate((el, text) => {
+      el.firstChild.data = text;
+    }, updatedText);
+    await expectTranslation(updatedText);
+    assert.equal(await translation.count(), 1);
+    const updatedState = await waitForPageDone(worker, dynamicTab, 8000);
+    assert.equal(updatedState.total, 1);
+    assert.equal(updatedState.done, 1);
+    pass("editing the existing text node replaces its translation without increasing the block count");
+
+    const rescanText = "The same element can also be refreshed by a manual rescan.";
+    await dynamicPage.locator("#dynamic-source").evaluate((el, text) => {
+      el.firstChild.data = text;
+    }, rescanText);
+    await sendToTab(worker, dynamicTab, { type: "RESCAN_PAGE" });
+    await expectTranslation(rescanText);
+    await dynamicPage.locator("#blt-toast-text").filter({ hasText: "已补译 1 段。" })
+      .waitFor({ state: "visible", timeout: 8000 });
+    pass("manual rescans report replacements as newly translated paragraphs");
+
+    const oldText = "An old draft is still waiting for its translation.";
+    const latestText = "The published draft has the final wording.";
+    const siblingText = "This existing paragraph changes during the delayed request.";
+    await dynamicPage.locator("#dynamic-source").evaluate((el, text) => {
+      const sibling = document.createElement("p");
+      sibling.id = "dynamic-sibling";
+      sibling.append(text);
+      el.after(sibling);
+    }, initialText);
+    const siblingTranslation = dynamicPage.locator(`#dynamic-sibling > ${translationMarker}`);
+    await siblingTranslation.waitFor({ state: "visible", timeout: 8000 });
+    let oldRequestReceived = false;
+    let releaseOldRequest;
+    const gate = new Promise((resolve) => { releaseOldRequest = resolve; });
+    beforeMockTranslation = async (texts) => {
+      if (texts.includes(oldText)) {
+        oldRequestReceived = true;
+        await gate;
+      }
+    };
+    try {
+      await dynamicPage.locator("#dynamic-source").evaluate((el, text) => {
+        window.renderedTranslations = [];
+        new MutationObserver((mutations) => {
+          for (const mutation of mutations) {
+            for (const node of mutation.addedNodes) {
+              if (node.matches?.("[data-blt-translation]")) {
+                window.renderedTranslations.push(node.textContent);
+              }
+            }
+          }
+        }).observe(el, { childList: true });
+        el.textContent = text;
+      }, oldText);
+      await waitFor(() => oldRequestReceived, { timeout: 8000, message: "delayed upstream request" });
+      await dynamicPage.locator("#dynamic-source").evaluate((el, text) => {
+        el.firstChild.data = text;
+      }, latestText);
+      await dynamicPage.locator("#dynamic-sibling").evaluate((el, text) => {
+        el.firstChild.data = text;
+      }, siblingText);
+      await siblingTranslation.waitFor({ state: "detached", timeout: 8000 });
+    } finally {
+      releaseOldRequest();
+      beforeMockTranslation = null;
+    }
+    await expectTranslation(latestText);
+    assert.deepEqual(await dynamicPage.evaluate(() => window.renderedTranslations), [mockTranslation(latestText)]);
+    await siblingTranslation.filter({ hasText: mockTranslation(siblingText) })
+      .waitFor({ state: "visible", timeout: 8000 });
+    pass("pending requests cannot keep obsolete translations visible or render outdated results");
+
+    await setExtensionSettings(worker, { displayMode: "only" });
+    const source = dynamicPage.locator("#dynamic-source");
+    const original = source.locator("[data-blt-original]");
+    await original.waitFor({ state: "attached", timeout: 8000 });
+    assert.equal(await original.isVisible(), false);
+    const onlyModeText = "The site edits the original while it is temporarily hidden.";
+    await original.evaluate((el, text) => { el.firstChild.data = text; }, onlyModeText);
+    await expectTranslation(onlyModeText);
+    assert.equal(await original.textContent(), onlyModeText);
+    await sendToTab(worker, dynamicTab, { type: "STOP_PAGE_TRANSLATION" });
+    assert.equal(await source.textContent(), onlyModeText);
+    assert.equal(await original.count(), 0);
+    assert.equal(await translation.count(), 0);
+    pass("translation-only mode updates hidden source text and restores the latest wording");
+
+    await setExtensionSettings(worker, { displayMode: "bilingual" });
+    await sendToTab(worker, dynamicTab, { type: "START_PAGE_TRANSLATION" });
+    await expectTranslation(onlyModeText);
+    await source.evaluate((el) => {
+      document.querySelector("#dynamic-sibling").remove();
+      el.firstChild.remove();
+    });
+    await translation.waitFor({ state: "detached", timeout: 8000 });
+    const removedState = await waitForPageDone(worker, dynamicTab, 8000);
+    assert.equal(removedState.done, 0);
+    assert.equal(removedState.total, 0);
+    pass("removing the original text also removes its rendered translation");
+    await dynamicPage.close();
+  }
 
   /* ------------------------------------------------------------------ */
   /* 10. Missing configuration: clean error, no partial DOM              */
   /* ------------------------------------------------------------------ */
-  console.log("\n[10] Unconfigured state");
+  console.log("\n[11] Unconfigured state");
   await setExtensionSettings(worker, { providerMode: "direct", apiKey: "", backendToken: "" });
   const unconfiguredPage = await context.newPage();
   await unconfiguredPage.goto(server.url + "/simple-en.html", { waitUntil: "load" });
@@ -766,6 +926,6 @@ try {
     backendServer.closeAllConnections?.();
     await new Promise((resolve) => backendServer.close(resolve));
   }
-  await browser.close();
+  await browser?.close();
   await server.close();
 }
