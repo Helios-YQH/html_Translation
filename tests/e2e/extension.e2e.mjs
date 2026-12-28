@@ -95,6 +95,8 @@ try {
   const manifest = await worker.evaluate(() => chrome.runtime.getManifest());
   const packageInfo = JSON.parse(await readFile(path.join(PROJECT_ROOT, "package.json"), "utf8"));
   assert.equal(manifest.manifest_version, 3);
+  assert.equal(manifest.name, "海盐翻译");
+  assert.equal(manifest.action.default_title, manifest.name);
   assert.equal(manifest.version, packageInfo.version);
   assert.equal(manifest.action.default_popup, "popup/popup.html");
   assert.equal(manifest.options_ui.page, "options/options.html");
@@ -111,6 +113,15 @@ try {
     backendUrl,
     backendToken: "e2e-backend-token"
   });
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/${manifest.action.default_popup}`);
+  assert.equal(await popup.title(), manifest.name);
+  assert.deepEqual(await popup.getByRole("tab").allTextContents(), ["仅译文", "双语对照", "智能处理"]);
+  await popup.locator('#target-lang option[value="fr"]').waitFor({ state: "attached" });
+  assert.equal(await popup.locator('#target-lang option[value="fr"]').textContent(), "Français");
+  await popup.close();
+  pass("the Sea Salt Translate popup keeps all display modes and multiple target languages");
 
   /* ------------------------------------------------------------------ */
   /* 1. One-click bilingual page translation on a dark page              */
@@ -136,7 +147,7 @@ try {
   const fabBefore = await fab.boundingBox();
   assert.ok(fabBefore && fabBefore.x > 1200 && fabBefore.y > 100, "floating ball should sit at the right edge");
   const fabIdle = await page.evaluate(() => {
-    const el = document.querySelector("bilingual-lens-ui")?.shadowRoot?.getElementById("blt-fab");
+    const el = document.querySelector("sea-salt-translate-ui")?.shadowRoot?.getElementById("blt-fab");
     return { status: el?.dataset.status, title: el?.title };
   });
   assert.equal(fabIdle.status, "idle");
@@ -158,7 +169,7 @@ try {
   assert.ok(doneState.total >= 16, `expected a meaningful number of translated blocks, got ${doneState.total}`);
   pass(`one-click full page translated (${doneState.done}/${doneState.total} blocks)`);
   const fabDone = await page.evaluate(() => {
-    const el = document.querySelector("bilingual-lens-ui")?.shadowRoot?.getElementById("blt-fab");
+    const el = document.querySelector("sea-salt-translate-ui")?.shadowRoot?.getElementById("blt-fab");
     return { status: el?.dataset.status, title: el?.title };
   });
   assert.equal(fabDone.status, "done");
@@ -276,7 +287,7 @@ try {
   assert.ok(articleTextAfter.length > originalSnapshot.text.length + 100, "original and translation coexist");
   pass("original text remains intact alongside translation");
 
-  await saveScreenshot(page, "bilingual-dark-page.png");
+  await saveScreenshot(page, "webpage.png");
 
   /* ------------------------------------------------------------------ */
   /* 2. Dynamic content inserted after initial translation               */
@@ -331,7 +342,7 @@ try {
   }));
   assert.deepEqual(restored, { translations: 0, states: 0, dynamicExists: true });
   assert.equal(
-    await page.evaluate(() => document.querySelector("bilingual-lens-ui")?.shadowRoot?.getElementById("blt-fab")?.dataset.status),
+    await page.evaluate(() => document.querySelector("sea-salt-translate-ui")?.shadowRoot?.getElementById("blt-fab")?.dataset.status),
     "idle"
   );
   pass("restore removes every translation and internal state attribute");
@@ -344,7 +355,7 @@ try {
   assert.equal(usage2.usage.requests, usage1.usage.requests, "cached retranslation should not call the model again");
   assert.ok(usage2.usage.cacheHits > 0, "cache hits should increase");
   assert.equal(
-    await page.evaluate(() => document.querySelector("bilingual-lens-ui")?.shadowRoot?.getElementById("blt-fab")?.dataset.status),
+    await page.evaluate(() => document.querySelector("sea-salt-translate-ui")?.shadowRoot?.getElementById("blt-fab")?.dataset.status),
     "done"
   );
   pass(`retranslation served fully from IndexedDB cache (${usage2.usage.cacheHits} hits, 0 extra model requests)`);
@@ -384,7 +395,7 @@ try {
   await trigger.click();
   await page.waitForFunction(
     () => {
-      const root = document.querySelector("bilingual-lens-ui")?.shadowRoot;
+      const root = document.querySelector("sea-salt-translate-ui")?.shadowRoot;
       const t = root?.querySelector("#blt-sel-translation");
       return Boolean(t && !t.hidden && t.textContent.trim().length > 0);
     },
@@ -392,7 +403,7 @@ try {
     { timeout: 60000 }
   );
   const selectionReport = await page.evaluate(() => {
-    const root = document.querySelector("bilingual-lens-ui")?.shadowRoot;
+    const root = document.querySelector("sea-salt-translate-ui")?.shadowRoot;
     return {
       source: root.querySelector("#blt-sel-source")?.textContent,
       translation: root.querySelector("#blt-sel-translation")?.textContent,
@@ -416,7 +427,7 @@ try {
   await page.keyboard.press("Escape");
   await sleep(200);
   const hiddenAfterEscape = await page.evaluate(() => {
-    const root = document.querySelector("bilingual-lens-ui")?.shadowRoot;
+    const root = document.querySelector("sea-salt-translate-ui")?.shadowRoot;
     return {
       card: root?.querySelector("#blt-sel-card")?.hidden,
       trigger: root?.querySelector("#blt-sel-trigger")?.hidden
@@ -572,7 +583,7 @@ try {
   await waitFor(
     async () =>
       videoPage.evaluate(() => {
-        const host = document.querySelector("bilingual-lens-captions");
+        const host = document.querySelector("sea-salt-translate-captions");
         const wrap = host?.shadowRoot?.querySelector(".blt-sub-wrap");
         return Boolean(
           wrap && !wrap.hidden &&
@@ -585,7 +596,7 @@ try {
   );
   const videoState = await videoPage.evaluate(() => {
     const video = document.querySelector("#video");
-    const host = document.querySelector("bilingual-lens-captions");
+    const host = document.querySelector("sea-salt-translate-captions");
     const root = host?.shadowRoot;
     return {
       captionClass: video.classList.contains("blt-captions-active"),
@@ -598,7 +609,7 @@ try {
   assert.ok(chineseRatio(videoState.trans) > 0.25);
   pass(`native captions: ${videoState.orig} -> ${videoState.trans}`);
   pass("bilingual overlay activates the suppression class for native captions");
-  await saveScreenshot(videoPage, "video-bilingual-subtitles.png");
+  await saveScreenshot(videoPage, "subtitles.png");
 
   await videoPage.evaluate(() => {
     const video = document.querySelector("#video");
@@ -607,7 +618,7 @@ try {
   await waitFor(
     async () =>
       videoPage.evaluate(() => {
-        const host = document.querySelector("bilingual-lens-captions");
+        const host = document.querySelector("sea-salt-translate-captions");
         const root = host?.shadowRoot;
         return Boolean(
           root &&
@@ -619,7 +630,7 @@ try {
     { timeout: 60000, message: "second native caption translation" }
   );
   const secondCaption = await videoPage.evaluate(() => {
-    const root = document.querySelector("bilingual-lens-captions")?.shadowRoot;
+    const root = document.querySelector("sea-salt-translate-captions")?.shadowRoot;
     return { orig: root.querySelector(".blt-sub-orig").textContent, trans: root.querySelector(".blt-sub-text").textContent };
   });
   assert.match(secondCaption.orig, /Bilingual reading/);
@@ -631,7 +642,7 @@ try {
     async () =>
       videoPage.evaluate(() => {
         const video = document.querySelector("#video");
-        const host = document.querySelector("bilingual-lens-captions");
+        const host = document.querySelector("sea-salt-translate-captions");
         const wrap = host?.shadowRoot?.querySelector(".blt-sub-wrap");
         return !video.classList.contains("blt-captions-active") && (!host || !wrap || wrap.hidden);
       }),
@@ -660,7 +671,7 @@ try {
     async () =>
       ytPage.evaluate(() => {
         const attr = document.documentElement.getAttribute("data-blt-yt-captions");
-        const host = document.querySelector("bilingual-lens-captions");
+        const host = document.querySelector("sea-salt-translate-captions");
         const text = host?.shadowRoot?.querySelector(".blt-sub-text")?.textContent || "";
         const cls = host?.shadowRoot?.querySelector(".blt-sub-trans")?.className;
         return attr === "1" && cls === "blt-sub-trans" && /[\u3400-\u9fff]/.test(text);
@@ -668,7 +679,7 @@ try {
     { timeout: 60000, message: "YouTube-style caption translation" }
   );
   const ytFirst = await ytPage.evaluate(() => {
-    const host = document.querySelector("bilingual-lens-captions");
+    const host = document.querySelector("sea-salt-translate-captions");
     const root = host?.shadowRoot;
     return {
       attr: document.documentElement.getAttribute("data-blt-yt-captions"),
@@ -687,7 +698,7 @@ try {
   await waitFor(
     async () =>
       ytPage.evaluate(() => {
-        const host = document.querySelector("bilingual-lens-captions");
+        const host = document.querySelector("sea-salt-translate-captions");
         const root = host?.shadowRoot;
         return Boolean(
           root &&
@@ -705,7 +716,7 @@ try {
     async () =>
       ytPage.evaluate(() => {
         const attr = document.documentElement.getAttribute("data-blt-yt-captions");
-        const host = document.querySelector("bilingual-lens-captions");
+        const host = document.querySelector("sea-salt-translate-captions");
         const wrap = host?.shadowRoot?.querySelector(".blt-sub-wrap");
         return attr === null && (!wrap || wrap.hidden);
       }),
@@ -720,7 +731,11 @@ try {
   await secondaryPage.bringToFront();
   await secondaryPage.reload();
   await secondaryPage.waitForSelector("#settings-form");
-  assert.equal(await secondaryPage.locator("h1").first().textContent(), "\u53cc\u8bed\u955c");
+  assert.equal(await secondaryPage.locator("h1").first().textContent(), "海盐翻译");
+  await secondaryPage.locator("#display-mode").selectOption("smart");
+  await secondaryPage.locator("#smart-settings").waitFor({ state: "visible" });
+  await secondaryPage.locator("#display-mode").selectOption("bilingual");
+  await secondaryPage.locator("#smart-settings").waitFor({ state: "hidden" });
   assert.equal(await secondaryPage.locator("#stat-requests").count(), 0, "no dashboard/statistics panel");
   assert.equal(await secondaryPage.locator(".sidebar").count(), 0, "no dashboard sidebar");
   if (live) {
@@ -740,7 +755,7 @@ try {
   const testStatus = await secondaryPage.locator("#status").textContent();
   assert.match(testStatus, /\u8fde\u63a5\u6210\u529f/);
   pass("the options page tests the configured translation connection");
-  await saveScreenshot(secondaryPage, "minimal-options.png");
+  await saveScreenshot(secondaryPage, "settings.png");
 
   /* ------------------------------------------------------------------ */
   /* 9. Optional backend proxy, real DeepSeek, CORS + token             */

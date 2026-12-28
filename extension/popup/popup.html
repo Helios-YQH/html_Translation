@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>双语镜</title>
+    <title>海盐翻译</title>
     <link rel="stylesheet" href="popup.css" />
     <script type="module" src="popup.js"></script>
   </head>
@@ -11,8 +11,8 @@
     <main class="popup">
       <header class="brand-row">
         <div class="brand">
-          <span class="brand-mark" aria-hidden="true">译</span>
-          <span class="brand-name">双语镜</span>
+          <img class="brand-mark" src="../icons/icon48.png" width="24" height="24" alt="" />
+          <span class="brand-name">海盐翻译</span>
         </div>
         <span id="version" class="version"></span>
       </header>
@@ -30,7 +30,6 @@
         </div>
         <button id="translate-button" class="primary-button" type="button">翻译当前页面</button>
         <p id="status-line" class="status-line" role="status" aria-live="polite"></p>
-        <p id="mode-hint" class="mode-hint"></p>
       </section>
 
       <h2 class="section-title">快捷设置</h2>
@@ -73,7 +72,6 @@
           <span class="setting-label">补译当前页面</span>
           <button id="shortcut-rescan" class="shortcut-button" type="button" aria-pressed="false" title="点击后按下快捷键">未设置</button>
         </div>
-        <p class="shortcut-help">点右侧按钮后直接按键：Ctrl / Alt + 字母，或连按两次 / 三次任意键（如 Ctrl、J、空格；输入框打字时不触发）。Esc 取消，Backspace 清除。</p>
       </section>
 
       <footer class="footer">

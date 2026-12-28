@@ -26,9 +26,9 @@ def fit_16_10(source: Path, target: Path) -> None:
 
 
 def main() -> None:
-    fit_16_10(SRC / "bilingual-dark-page.png", OUT / "01-bilingual-webpage-1280x800.png")
-    fit_16_10(SRC / "video-bilingual-subtitles.png", OUT / "02-bilingual-subtitles-1280x800.png")
-    fit_16_10(SRC / "minimal-options.png", OUT / "03-setup-1280x800.png")
+    fit_16_10(SRC / "webpage.png", OUT / "01-webpage-1280x800.png")
+    fit_16_10(SRC / "subtitles.png", OUT / "02-subtitles-1280x800.png")
+    fit_16_10(SRC / "settings.png", OUT / "03-setup-1280x800.png")
 
 
 if __name__ == "__main__":

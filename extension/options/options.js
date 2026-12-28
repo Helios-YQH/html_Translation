@@ -54,16 +54,7 @@ function updateConnectionFields() {
 }
 
 function updateDisplayFields() {
-  const mode = $("display-mode").value;
-  $("smart-settings").hidden = mode !== "smart";
-  const hint = $("display-mode-hint");
-  if (mode === "only") {
-    hint.textContent = "隐藏原文，只显示译文。原文结构会保留，切回双语对照即可恢复。";
-  } else if (mode === "smart") {
-    hint.textContent = "智能处理：短文本按下方规则处理，较长的文本仍显示双语对照。";
-  } else {
-    hint.textContent = "译文显示在原文下方，原文保持不变。";
-  }
+  $("smart-settings").hidden = $("display-mode").value !== "smart";
 }
 
 function readForm() {
@@ -109,7 +100,7 @@ function validate(settings) {
     settings.smartWordCount < 1 ||
     settings.smartWordCount > 30
   ) {
-    return { message: "连续单词数必须是 1 到 30 之间的整数。", focus: "smart-word-count" };
+    return { message: "最多单词数必须是 1 到 30 之间的整数。", focus: "smart-word-count" };
   }
   if (
     !Number.isInteger(settings.smartWordLength) ||
@@ -140,7 +131,7 @@ async function onSave(event) {
   try {
     const saved = await saveForm();
     if (saved) {
-      setStatus("已保存。回到网页，点击工具栏上的「双语镜」图标就可以翻译当前页面。", "success");
+      setStatus("设置已保存。", "success");
     }
   } catch {
     setStatus("保存失败，请重试。", "error");
@@ -154,7 +145,7 @@ async function onTest() {
   button.disabled = true;
   $("save-button").disabled = true;
   button.textContent = "正在连接…";
-  setStatus("正在保存设置并请求 DeepSeek 翻译测试句…", "busy");
+  setStatus("", "idle");
   try {
     const saved = await saveForm();
     if (!saved) {
@@ -231,7 +222,7 @@ function renderAutoRules(settings) {
   if (!any) {
     const empty = document.createElement("p");
     empty.className = "rules-empty";
-    empty.textContent = "暂无自动翻译规则。";
+    empty.textContent = "可在工具栏弹窗中添加规则。";
     root.appendChild(empty);
   }
 }

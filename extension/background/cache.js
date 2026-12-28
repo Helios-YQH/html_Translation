@@ -3,7 +3,7 @@
  * Keys are SHA-256 hashes of (version, prompt, target language, model, text).
  */
 
-const DB_NAME = "bilingual-lens-cache";
+const DB_NAME = "bilingual-lens-cache"; // Keep cached translations from earlier installs.
 const STORE = "translations";
 const DB_VERSION = 1;
 export const MAX_CACHE_ENTRIES = 6000;

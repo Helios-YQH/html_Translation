@@ -1,76 +1,41 @@
-# Microsoft Edge 加载项上架资料（v1.4.2）
+# 海盐翻译 · 商店资料
 
-以下内容可直接粘贴到 Partner Center。最终字段与字数限制以 Partner Center 页面为准。
+## 扩展信息
 
-## 基本信息
+- **名称** 海盐翻译
+- **英文名称** Sea Salt Translate
+- **分类** 效率工具
+- **版本** 1.4.3
+- **安装包** `dist/sea-salt-translate-v1.4.3.zip`
 
-- **扩展名称**：双语镜 — DeepSeek 英文网页双语翻译
-- **分类**：效率 / Productivity
-- **版本**：1.4.2
-- **安装包**：`dist/bilingual-lens-v1.4.2.zip`（zip 根目录即 manifest.json）
-- **语言**：中文（简体）
-- **隐私政策 URL**：把 `docs/privacy-policy.html` 托管到公网 HTTPS 后填写（上架前需补上联系邮箱/支持 URL）
-- **网站 / 支持**：可选；上架前填写真实支持邮箱或支持页地址
+## 商店描述
 
-### 短描述（建议 ≤ 132 字符）
-
-> 从工具栏弹窗或悬浮球翻译网页，译文紧贴原文下方，字体颜色与原文一致；支持划词与已有字幕的视频翻译。
-
-### 完整描述
-
-> 双语镜是一款极简的英文网页双语翻译扩展。在工具栏弹窗中点击「翻译当前页面」，或点击页面右侧的小悬浮球，即可翻译网页正文，并在每一段原文的正下方显示译文——沿用原文的字体、字号、字重、行距和颜色，没有卡片、边框或多余标签，不打断你的阅读。再次点击即可恢复原文。悬浮球可上下拖动。
+> 海盐翻译可翻译网页、划词、悬停文本和视频已有字幕。它自动识别源语言，你可以选择简体中文、繁體中文、英语、日语、韩语、法语、德语、西班牙语、俄语或葡萄牙语作为目标语言。
 >
-> 功能：
-> • 一键双语网页：翻译可见正文、标题、列表、目录导航与含公式的段落，跳过代码块、表单控件、按钮与可编辑区域；新增或原地更新的正文会自动补译。支持维基百科的目录和含公式的段落，原公式保留在原文中，译文用 `[公式]` 标明位置。
-> • 显示方式与快捷键：支持双语对照、仅译文和智能处理，可在扩展中修改翻译与补译快捷键。
-> • 划词翻译：选中网页上的文字，点小按钮查看译文，可一键复制；按 Esc 关闭。
-> • 已有字幕翻译：当视频本身已有字幕并已开启时，显示原文与译文双语字幕。支持浏览器原生 HTML5 字幕轨、常见 HLS WebVTT 轨，并对 YouTube 已显示的字幕提供适配。不会主动打开展示的字幕，不做音频采集或语音识别。
-> • 只使用 DeepSeek：默认使用你自己的 DeepSeek API Key 直连官方 API；也可在高级设置中填写自建后台地址，把 Key 留在服务端。
-> • 本地优先：设置、API Key、翻译缓存与本机用量统计只保存在你的浏览器中；不含广告、分析统计或追踪脚本；重复段落命中本地缓存，不重复调用模型。
+> 网页译文支持双语对照、仅译文和智能处理。可设置按网站或源语言自动翻译，也可自定义翻译与补译快捷键。
 >
-> 使用前需要自备 DeepSeek API Key（按 DeepSeek 官方规则计费），或配置自建后台。待翻译的网页正文、选中的文字或字幕文本会发送给 DeepSeek 或你填写的后台以完成翻译。
->
-> 本版本暂不支持 PDF/Word 文档翻译、无字幕视频的语音识别以及其他模型服务。
+> 使用前请填写自己的 DeepSeek API Key，或配置自建后台。待翻译文本会发送给所选服务，以生成译文。
 
-### 搜索关键词（最多 7 个，每个 ≤ 30 字符）
+## Single purpose description
 
-翻译、双语翻译、网页翻译、划词翻译、字幕翻译、DeepSeek、英语阅读
+Sea Salt Translate translates text people read on websites, including page content, selected text, and existing video captions. It detects the source language and displays the translation in the selected target language.
 
-## 权限用途说明（Privacy → Permission justification）
+## Permission justification
 
-- `storage`：在本地保存设置、API Key/后台令牌、翻译缓存和本机用量统计。
-- `activeTab`：用户点击工具栏图标时，用于与当前标签页通信并切换翻译/恢复。
-- `scripting`：在安装或重新加载扩展前已打开的标签页中注入翻译脚本。
-- `contextMenus`：在网页右键菜单中提供翻译选中文本、翻译/恢复页面，以及在扩展图标菜单中提供「设置」。
-- 主机权限 `https://api.deepseek.com/*`：在直连模式下把待翻译文本发送给 DeepSeek 官方 API。
-- 内容脚本匹配 `http://*/*`、`https://*/*`：这些页面可能由用户触发翻译、划词翻译或已有字幕翻译。仅在用户触发翻译、已启用的自动翻译规则命中，或已开启的字幕翻译运行时，发送所需文本。
+- **`storage`** Saves preferences, translation rules, and service credentials in the browser.
+- **`activeTab`** Lets the extension act on the current tab when the user opens the toolbar popup to translate or restore the page.
+- **`scripting`** Loads the bundled translation script and styles on eligible tabs where they are missing.
+- **`contextMenus`** Provides right-click commands to translate selected text, translate or restore the page, and open settings.
+- **Host access** Access to HTTP and HTTPS pages lets the extension display translations on websites, including eligible embedded frames. Access to `https://api.deepseek.com/*` lets it request translations in direct mode.
 
-## 隐私与数据披露建议
+## 提交材料
 
-- **Single purpose**：按用户的操作和翻译设置，把英文网页正文、选中的文字或已有字幕翻译成用户选择的语言，并以双语方式在原位显示。
-- **Are you using remote code?**：No。扩展逻辑打包在扩展内；DeepSeek 返回的是文本译文数据，不是可执行代码。
-- **收集的数据**：用于翻译的网站内容。如果按 Partner Center 分类需要勾选，请如实勾选 Website content / user-provided content；不收集健康、财务、认证凭据之外的账号信息（API Key 仅保存在本地，不回传开发者）。
-- **出售/共享**：翻译运行时，所需文本发送至 DeepSeek（直连）或用户配置的后台（自建）。不出售数据。
-- **保留期限**：本地缓存与本地用量直到用户清除扩展数据或卸载扩展；开发者不保留服务器日志（自建后台由运营者自行决定并披露）。
-- **隐私政策 URL**：必须托管真实可访问的 HTTPS 页面；`docs/PRIVACY.md` 里联系邮箱/支持 URL 的占位必须替换为真实信息。
-
-## 商店素材（已生成）
-
-| 素材 | 文件 | 规格 |
+| 素材 | 文件 | 尺寸 |
 |---|---|---|
-| 扩展 Logo | `docs/store-logo-300.png` | 300×300 |
-| 小宣传图 | `docs/store-tile-440x280.png` | 440×280（可选） |
-| 截图 1 | `docs/store-screenshots/01-bilingual-webpage-1280x800.png` | 1280×800 |
-| 截图 2 | `docs/store-screenshots/02-bilingual-subtitles-1280x800.png` | 1280×800 |
-| 截图 3 | `docs/store-screenshots/03-setup-1280x800.png` | 1280×800（设置页截图，截图 2/3 可选） |
+| Logo | [store-logo-300.png](store-logo-300.png) | 300 × 300 |
+| 小宣传图 | [store-tile-440x280.png](store-tile-440x280.png) | 440 × 280 |
+| 网页翻译 | [01-webpage-1280x800.png](store-screenshots/01-webpage-1280x800.png) | 1280 × 800 |
+| 字幕翻译 | [02-subtitles-1280x800.png](store-screenshots/02-subtitles-1280x800.png) | 1280 × 800 |
+| 扩展设置 | [03-setup-1280x800.png](store-screenshots/03-setup-1280x800.png) | 1280 × 800 |
 
-截图使用项目里的仿深色测试页和本地字幕夹具，不是真实第三方站点界面；如需换成真实站点截图，请避免露出个人信息。
-
-## 提交前自查
-
-- [ ] Partner Center 注册/登录可正常提交。
-- [ ] 上传 `dist/bilingual-lens-v1.4.2.zip`；zip 中不含 `.env`、测试、后台、node_modules。
-- [ ] 隐私政策公网 URL 可访问，联系方式已补全。
-- [ ] 明示需要自备 DeepSeek API Key；在隐私披露中说明网站文本会发送给 DeepSeek。
-- [ ] 不写「官方」「DeepSeek 出品」等误导关联；仅描述为使用 DeepSeek API。
-- [ ] 检查更新时版本号递增（manifest.json 与 zip 文件名一致）。
+将 [隐私政策](privacy-policy.html) 托管到公开的 HTTPS 地址，并在商店表单中填写政策链接和支持渠道。数据披露应包含发送给翻译服务的网站内容。

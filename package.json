@@ -1,8 +1,8 @@
 {
-  "name": "bilingual-lens",
-  "version": "1.4.2",
+  "name": "sea-salt-translate",
+  "version": "1.4.3",
   "private": true,
-  "description": "双语镜 — Edge/Chromium 双语网页、划词与视频字幕翻译扩展（DeepSeek）",
+  "description": "海盐翻译 · Edge 与 Chrome 的多语言网页、划词和字幕翻译扩展",
   "scripts": {
     "test": "node --test tests/unit/*.test.mjs",
     "test:e2e": "node tests/e2e/extension.e2e.mjs",
@@ -15,7 +15,7 @@
     "edge-extension",
     "translation",
     "deepseek",
-    "bilingual"
+    "multilingual"
   ],
   "license": "UNLICENSED",
   "type": "module",

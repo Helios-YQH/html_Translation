@@ -3,17 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>双语镜 · 设置</title>
+    <title>海盐翻译设置</title>
     <link rel="stylesheet" href="options.css" />
   </head>
   <body>
     <main class="shell">
       <header class="head">
         <img src="../icons/icon48.png" width="38" height="38" alt="" />
-        <div>
-          <h1>双语镜</h1>
-          <p>点一下工具栏图标，把英文网页读成双语。</p>
-        </div>
+        <h1>海盐翻译</h1>
       </header>
 
       <form id="settings-form" class="card" novalidate>
@@ -26,7 +23,6 @@
             <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
             <button id="toggle-key" class="reveal" type="button" aria-label="显示 API Key">显示</button>
           </div>
-          <p class="hint">只保存在这台电脑，只有翻译请求会用到它。</p>
         </div>
 
         <div class="field">
@@ -36,8 +32,7 @@
 
         <div class="toggles">
           <div class="toggle-row select-row">
-            <span>划词翻译</span>
-            <small>选中文字后怎样触发翻译</small>
+            <label for="selection-trigger">划词翻译</label>
             <select id="selection-trigger" class="row-select">
               <option value="off">关闭</option>
               <option value="direct">直接翻译</option>
@@ -48,8 +43,7 @@
             </select>
           </div>
           <div class="toggle-row select-row">
-            <span>悬停翻译</span>
-            <small>鼠标悬停在文本上时显示译文（停留约半秒）</small>
+            <label for="hover-translate">悬停翻译</label>
             <select id="hover-translate" class="row-select">
               <option value="off">关闭</option>
               <option value="direct">直接翻译</option>
@@ -60,7 +54,6 @@
           </div>
           <label class="toggle-row" for="subtitle-enabled">
             <span>视频双语字幕</span>
-            <small>只翻译视频已有字幕，不做语音识别</small>
             <input id="subtitle-enabled" class="switch" type="checkbox" role="switch" />
           </label>
         </div>
@@ -72,19 +65,17 @@
             <option value="only">仅译文</option>
             <option value="smart">智能处理</option>
           </select>
-          <p id="display-mode-hint" class="hint"></p>
         </div>
 
         <div id="smart-settings" class="smart-settings" hidden>
+          <p class="hint">同时满足下列两个条件的段落按短文本处理，其余双语对照。</p>
           <div class="field compact">
-            <label for="smart-word-count">连续单词数</label>
+            <label for="smart-word-count">最多单词数</label>
             <input id="smart-word-count" type="number" min="1" max="30" step="1" />
-            <p class="hint">整段不超过这么多个单词时，才可能是短文本。</p>
           </div>
           <div class="field compact">
             <label for="smart-word-length">单词长度小于（字符数）</label>
             <input id="smart-word-length" type="number" min="1" max="100" step="1" />
-            <p class="hint">每个单词的字符数都要小于该值。默认：不超过 3 个单词，且每个单词长度小于 10。</p>
           </div>
           <div class="field compact">
             <label for="smart-short-mode">短文本的处理方式</label>
@@ -92,7 +83,6 @@
               <option value="original">保持原文</option>
               <option value="translate">只显示译文</option>
             </select>
-            <p class="hint">被判定为短文本后按这里处理；其余文本仍显示双语对照。</p>
           </div>
         </div>
 
@@ -121,7 +111,6 @@
                 <label for="backend-token">访问令牌 <span>可选</span></label>
                 <input id="backend-token" type="password" autocomplete="off" spellcheck="false" placeholder="后台的 ACCESS_TOKEN" />
               </div>
-              <p class="hint">后台会代为持有 DeepSeek Key。项目附带 <code>backend/</code> 简易代理。</p>
             </div>
           </div>
         </details>
@@ -135,7 +124,6 @@
 
       <section class="card side-card">
         <h2>自动翻译规则</h2>
-        <p class="hint">在工具栏弹窗的「自动翻译」中，可以为当前网站或当前语言设置规则。下面列出已经保存的规则，可单独移除。</p>
         <div id="auto-rules" class="rules"></div>
       </section>
 
@@ -149,13 +137,8 @@
           <span>补译当前页面</span>
           <button id="shortcut-rescan" class="shortcut-capture" type="button" aria-pressed="false">读取中…</button>
         </div>
-        <p class="hint">点右侧按钮后直接按快捷键，无需打开浏览器设置：支持 Ctrl / Alt + 字母，或连按两次 / 三次任意键（例如双击 Ctrl、连按 J 两次；输入框打字时不触发）。Esc 取消，Backspace 清除。</p>
+        <p class="hint">点击按钮后按组合键，或连按同一键两次或三次。Esc 取消，Backspace 清除。</p>
       </section>
-
-      <footer class="foot">
-        <p>设置保存在这台电脑。可在工具栏弹窗中翻译或恢复当前页面，也可以点击网页右侧的悬浮球。</p>
-        <p>翻译后如果又出现了新的内容（悬停浮窗、展开的菜单等），使用「补译当前页面」快捷键即可补译。</p>
-      </footer>
     </main>
     <script type="module" src="options.js"></script>
   </body>
