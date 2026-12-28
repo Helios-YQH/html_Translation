@@ -1,5 +1,5 @@
 /*
- * 双语镜 content script
+ * 海盐翻译 content script
  * ---------------------
  * Runs in the extension's isolated world on every http(s) page. It owns:
  *   1. Bilingual page translation (collect blocks -> background -> insert)
@@ -244,7 +244,7 @@
       padding: 0 12px 0 10px;
       border: 0;
       border-radius: 999px;
-      background: linear-gradient(135deg, #2563eb 0%, #0d9488 100%);
+      background: #10685e;
       color: #ffffff;
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28), inset 0 0 0 1px rgba(255,255,255,0.18);
       font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
@@ -265,17 +265,6 @@
     #blt-sel-trigger:hover { filter: brightness(1.08); }
     #blt-sel-trigger:active { transform: translate(-50%, -100%) scale(0.97); }
     #blt-sel-trigger[data-placement="below"]:active { transform: translate(-50%, 0) scale(0.97); }
-    .blt-sparkle {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      background: rgba(255,255,255,0.18);
-      font-size: 11px;
-      line-height: 1;
-    }
     #blt-sel-card {
       position: fixed;
       z-index: 2147483646;
@@ -302,38 +291,13 @@
       left: 0;
       right: 0;
       height: 3px;
-      background: linear-gradient(90deg, #2563eb, #14b8a6 60%, #fbbf24);
+      background: #10685e;
     }
     .blt-card-head {
       display: flex;
       align-items: center;
       gap: 8px;
       margin-top: 2px;
-    }
-    .blt-brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      display: none;
-    }
-    .blt-brand-mark {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 22px;
-      height: 22px;
-      border-radius: 7px;
-      background: linear-gradient(135deg, #2563eb, #0d9488);
-      color: #ffffff;
-      font-size: 12px;
-      font-weight: 700;
-      line-height: 1;
-    }
-    .blt-brand-name {
-      color: #0f172a;
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 0.01em;
     }
     .blt-lang-pill {
       display: inline-flex;
@@ -456,16 +420,6 @@
     .blt-btn:active { transform: translateY(0.5px); }
     .blt-btn-ghost { border-color: transparent; background: transparent; color: #2563eb; }
     .blt-btn-ghost:hover { background: #eff6ff; border-color: transparent; }
-    .blt-provider {
-      margin-left: auto;
-      display: none;
-      color: #94a3b8;
-      font-size: 10.5px;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      user-select: none;
-    }
     #blt-toast {
       position: fixed;
       left: 50%;
@@ -528,7 +482,7 @@
       padding: 0;
       border: 1px solid rgba(255, 255, 255, 0.62);
       border-radius: 50%;
-      background: linear-gradient(140deg, #2563eb 0%, #0d9488 100%);
+      background: #10685e;
       color: #ffffff;
       box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.24);
       font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
@@ -581,15 +535,9 @@
     <button id="blt-fab" type="button" title="翻译当前页面" aria-label="翻译当前页面" data-status="idle">
       <span class="blt-fab-glyph" aria-hidden="true">译</span>
     </button>
-    <button id="blt-sel-trigger" type="button" hidden aria-label="翻译选中文本">
-      <span class="blt-sparkle" aria-hidden="true">✦</span><span>翻译</span>
-    </button>
+    <button id="blt-sel-trigger" type="button" hidden aria-label="翻译选中文本">翻译</button>
     <section id="blt-sel-card" role="dialog" aria-label="划词翻译" hidden>
       <header class="blt-card-head">
-        <div class="blt-brand">
-          <span class="blt-brand-mark" aria-hidden="true">译</span>
-          <span class="blt-brand-name">双语镜</span>
-        </div>
         <span id="blt-sel-lang" class="blt-lang-pill"></span>
         <button id="blt-sel-close" class="blt-icon-btn" type="button" aria-label="关闭翻译卡片">✕</button>
       </header>
@@ -604,7 +552,6 @@
         <button id="blt-sel-copy" class="blt-btn" type="button" hidden>复制译文</button>
         <button id="blt-sel-retry" class="blt-btn" type="button" hidden>重试</button>
         <button id="blt-sel-settings" class="blt-btn blt-btn-ghost" type="button" hidden>打开设置</button>
-        <span class="blt-provider">DeepSeek</span>
       </footer>
     </section>
     <div id="blt-toast" role="status" aria-live="polite" hidden>
@@ -623,7 +570,7 @@
 
   function ensureUi() {
     if (uiHost && uiHost.isConnected) return uiShadow;
-    const host = document.createElement("bilingual-lens-ui");
+    const host = document.createElement("sea-salt-translate-ui");
     host.setAttribute("data-blt-ui", "1");
     host.style.setProperty("all", "initial", "important");
     host.style.setProperty("position", "fixed", "important");
@@ -854,7 +801,7 @@
   function extractSelectedText(fragment) {
     if (fragment && typeof fragment.querySelectorAll === "function") {
       fragment
-        .querySelectorAll("[data-blt-translation], bilingual-lens-ui, bilingual-lens-captions")
+        .querySelectorAll("[data-blt-translation], sea-salt-translate-ui, sea-salt-translate-captions")
         .forEach((node) => node.remove());
     }
     return String(fragment?.textContent || "")
@@ -871,7 +818,7 @@
     const anchorElement =
       anchorNode?.nodeType === Node.ELEMENT_NODE ? anchorNode : anchorNode?.parentElement;
     if (!anchorElement) return null;
-    if (anchorElement.closest("bilingual-lens-ui, bilingual-lens-captions, [data-blt-ui], [data-blt-translation]")) {
+    if (anchorElement.closest("sea-salt-translate-ui, sea-salt-translate-captions, [data-blt-ui], [data-blt-translation]")) {
       return null;
     }
     if (anchorElement.closest("input, textarea, select, [contenteditable='true'], [contenteditable='']")) {
@@ -1326,7 +1273,7 @@
   /* Bilingual page translation                                          */
   /* ------------------------------------------------------------------ */
 
-  const PAGE_UI_SELECTOR = "[data-blt-translation], bilingual-lens-ui, bilingual-lens-captions";
+  const PAGE_UI_SELECTOR = "[data-blt-translation], sea-salt-translate-ui, sea-salt-translate-captions";
   const PAGE_SKIP_SELECTOR = [
     "script",
     "style",
@@ -2409,7 +2356,7 @@
     constructor(video) {
       this.video = video;
       this.visible = false;
-      this.host = document.createElement("bilingual-lens-captions");
+      this.host = document.createElement("sea-salt-translate-captions");
       this.host.setAttribute("data-blt-subtitle-overlay", "1");
       this.host.style.setProperty("all", "initial", "important");
       this.host.style.setProperty("position", "fixed", "important");

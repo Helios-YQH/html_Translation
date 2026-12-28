@@ -1,219 +1,95 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>What is artificial intelligence? — Fixture</title>
-    <style>
-      :root { color-scheme: dark; }
-      * { box-sizing: border-box; }
-      html, body { margin: 0; padding: 0; }
-      body {
-        background: #212123;
-        color: #ececec;
-        font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-        font-size: 17px;
-        line-height: 1.6;
-      }
-      .app { display: flex; min-height: 100vh; }
-      .rail {
-        width: 58px;
-        flex: 0 0 58px;
-        padding-top: 22px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 26px;
-        color: #9a9a9e;
-        font-size: 13px;
-      }
-      .rail .mark { font-size: 22px; color: #e3e3e3; }
-      .rail .dot { width: 15px; height: 15px; border: 1.8px solid currentColor; border-radius: 5px; }
-      .rail .circle { width: 16px; height: 16px; border: 1.8px solid currentColor; border-radius: 50%; }
-      .rail .lines { width: 16px; height: 12px; border-top: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor; position: relative; }
-      .main { flex: 1; min-width: 0; padding: 14px 30px 130px; }
-      .topline {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 18px;
-        height: 42px;
-        color: #cfcfd2;
-        font-size: 15px;
-      }
-      .topline .crumb {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        color: #b8b8bc;
-        font-size: 13px;
-      }
-      .topline .crumb .dot { width: 4px; height: 4px; border-radius: 50%; background: #888; }
-      .thread {
-        width: min(760px, calc(100vw - 190px));
-        margin: 68px auto 0;
-      }
-      .question {
-        width: fit-content;
-        margin-left: auto;
-        margin-bottom: 50px;
-        padding: 12px 20px;
-        border: 1px solid #3c3c40;
-        border-radius: 19px;
-        background: #2b2b2f;
-        color: #e3e3e5;
-        font-size: 17px;
-      }
-      .answer {
-        color: #e9e9eb;
-        font-size: 18px;
-        line-height: 1.74;
-        letter-spacing: -0.003em;
-      }
-      .answer p { margin: 0 0 21px; }
-      .answer h2 {
-        margin: 28px 0 10px;
-        font-size: 25px;
-        font-weight: 600;
-        line-height: 1.4;
-        letter-spacing: -0.01em;
-        color: #f1f1f3;
-      }
-      .answer h3 {
-        margin: 25px 0 10px;
-        font-size: 20px;
-        font-weight: 600;
-        line-height: 1.45;
-      }
-      .answer strong { font-weight: 650; color: #f4f4f5; }
-      .answer ul, .answer ol { margin: 0 0 21px; padding-left: 30px; }
-      .answer li { margin: 0 0 5px; padding-left: 2px; }
-      .answer li > p { margin: 0; }
-      .answer code {
-        padding: 2px 5px;
-        border-radius: 4px;
-        background: #303034;
-        font-family: Consolas, monospace;
-        font-size: 0.9em;
-      }
-      .answer pre {
-        padding: 14px 16px;
-        border-radius: 10px;
-        background: #18181a;
-        overflow: auto;
-        font-size: 14px;
-      }
-      .answer a { color: #80b5ff; }
-      .cards {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 14px;
-        margin: 16px 0 26px;
-      }
-      .card {
-        padding: 15px 16px;
-        border: 1px solid #3a3a3e;
-        border-radius: 14px;
-        background: #28282b;
-      }
-      .card h3 { margin: 0 0 4px; font-size: 17px; }
-      .card p { margin: 0; font-size: 15.5px; line-height: 1.65; color: #d4d4d7; }
-      .composer {
-        position: fixed;
-        left: 50%;
-        bottom: 22px;
-        z-index: 5;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        width: min(760px, calc(100vw - 100px));
-        height: 54px;
-        padding: 0 10px 0 20px;
-        border: 1px solid #424247;
-        border-radius: 28px;
-        background: #2c2c30;
-        color: #97979c;
-        transform: translateX(-38%);
-        font-size: 16px;
-      }
-      .composer .send {
-        margin-left: auto;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        background: #d6d6d9;
-        color: #27272a;
-        font-weight: 700;
-      }
-      .answer .note { color: #b3b3b8; font-size: 15px; }
-    </style>
-  </head>
-  <body>
-    <div class="app">
-      <aside class="rail" aria-hidden="true">
-        <div class="mark">✳</div>
-        <div class="dot"></div>
-        <div class="circle"></div>
-        <div class="lines"></div>
-        <div class="circle"></div>
-      </aside>
-      <div class="main">
-        <div class="topline">
-          <div class="crumb">what is artificial intelligence? <span class="dot"></span> Temporary chat</div>
-          <div class="crumb">Share</div>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>What is artificial intelligence? · Field Notes</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #142320;
+      color: #ecf4ed;
+      font: 17px/1.65 system-ui, sans-serif;
+    }
+    .topline {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 18px max(24px, calc((100vw - 980px) / 2));
+      border-bottom: 1px solid #335148;
+      color: #a9cabc;
+      font-size: 14px;
+    }
+    .topline > * { display: flex; align-items: center; }
+    .topline strong { color: #e0efe4; }
+    main { width: min(820px, calc(100% - 72px)); margin: 45px auto 100px; }
+    .answer h1, .answer h2, .answer h3 { line-height: 1.25; }
+    .answer h1 {
+      margin: 0 0 25px;
+      color: #f0f6e8;
+      font: 600 clamp(27px, 4vw, 48px)/1.15 Georgia, serif;
+    }
+    .answer h2 { margin: 27px 0 10px; font-size: 24px; color: #e3f0df; }
+    .answer h3 { margin: 0 0 6px; font-size: 17px; }
+    .answer p { margin: 0 0 18px; }
+    .answer ol { margin: 0 0 24px; padding-left: 26px; }
+    .answer li { margin-bottom: 7px; }
+    .answer a { color: #92dbc4; }
+    .answer pre { padding: 14px; background: #0b1615; border-radius: 10px; overflow: auto; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 12px; }
+    .card { padding: 14px; border: 1px solid #335148; border-radius: 10px; }
+    .card p { margin: 0; }
+    .note { color: #b6ccbd; }
+  </style>
+</head>
+<body>
+  <header class="topline"><strong>Field Notes</strong><span>Technology</span></header>
+  <main>
+    <article class="answer">
+      <h1>What is artificial intelligence?</h1>
+      <p><strong>Artificial Intelligence (AI)</strong> is the ability of computers and machines to perform tasks that normally require human intelligence, such as learning, thinking, understanding language, solving problems, and making decisions.</p>
+
+      <p>In simple words, <strong>AI is technology that enables machines to act intelligently and perform tasks that usually require human thinking.</strong></p>
+
+      <h2>How does artificial intelligence work?</h2>
+      <p>AI generally works through four main steps:</p>
+      <ol>
+        <li><strong>Collecting data:</strong> AI receives information, such as text, images, videos, or numbers.</li>
+        <li><strong>Learning:</strong> It analyzes data to identify patterns and relationships.</li>
+        <li><strong>Making decisions:</strong> It uses what it has learned to make predictions or decisions.</li>
+        <li><strong>Improving:</strong> Some AI systems learn from feedback and additional data to improve their performance.</li>
+      </ol>
+
+      <h2>Examples of artificial intelligence</h2>
+      <div class="cards">
+        <div class="card">
+          <h3>1. Language assistants</h3>
+          <p>Answers questions, explains concepts, writes content, and helps solve problems.</p>
         </div>
-
-        <div class="thread">
-          <div class="question">what is artificial intelligence?</div>
-
-          <article class="answer">
-            <p><strong>Artificial Intelligence (AI)</strong> is the ability of computers and machines to perform tasks that normally require human intelligence, such as learning, thinking, understanding language, solving problems, and making decisions.</p>
-
-            <p>In simple words, <strong>AI is technology that enables machines to act intelligently and perform tasks that usually require human thinking.</strong></p>
-
-            <h2>How does artificial intelligence work?</h2>
-            <p>AI generally works through four main steps:</p>
-            <ol>
-              <li><strong>Collecting data:</strong> AI receives information, such as text, images, videos, or numbers.</li>
-              <li><strong>Learning:</strong> It analyzes data to identify patterns and relationships.</li>
-              <li><strong>Making decisions:</strong> It uses what it has learned to make predictions or decisions.</li>
-              <li><strong>Improving:</strong> Some AI systems learn from feedback and additional data to improve their performance.</li>
-            </ol>
-
-            <h2>Examples of artificial intelligence</h2>
-            <div class="cards">
-              <div class="card">
-                <h3>1. ChatGPT</h3>
-                <p>Answers questions, explains concepts, writes content, and helps solve problems.</p>
-              </div>
-              <div class="card">
-                <h3>2. Self-driving cars</h3>
-                <p>Use AI to recognize roads, traffic signs, pedestrians, and other vehicles.</p>
-              </div>
-              <div class="card">
-                <h3>3. Facial recognition</h3>
-                <p>Identifies or verifies people using facial features.</p>
-              </div>
-              <div class="card">
-                <h3>4. Recommendation systems</h3>
-                <p>Suggest movies, music, and products based on your interests.</p>
-              </div>
-            </div>
-
-            <h2>In summary</h2>
-            <p>Artificial intelligence is changing how people live, learn, work, and communicate. It allows machines to perform tasks that traditionally require human intelligence.</p>
-            <p>Think of AI as <strong>a tool that helps humans work smarter</strong>, make better-informed decisions, and solve problems more efficiently.</p>
-            <p class="note">This fixture page intentionally contains headings, paragraphs, ordered lists, bold lead-ins, cards, links, and code blocks so the bilingual renderer can be checked against common web layouts.</p>
-            <p>For a technical overview, see <a href="https://example.com/ai">this reference link</a> or try the sample code.</p>
-            <pre><code>const model = "transformer"; // code must stay untranslated
-console.log(model);</code></pre>
-          </article>
+        <div class="card">
+          <h3>2. Self-driving cars</h3>
+          <p>Use AI to recognize roads, traffic signs, pedestrians, and other vehicles.</p>
+        </div>
+        <div class="card">
+          <h3>3. Facial recognition</h3>
+          <p>Identifies or verifies people using facial features.</p>
+        </div>
+        <div class="card">
+          <h3>4. Recommendation systems</h3>
+          <p>Suggest movies, music, and products based on your interests.</p>
         </div>
       </div>
-    </div>
-    <div class="composer">Message ChatGPT <span class="send">↑</span></div>
-  </body>
+
+      <h2>In summary</h2>
+      <p>Artificial intelligence is changing how people live, learn, work, and communicate. It allows machines to perform tasks that traditionally require human intelligence.</p>
+      <p>Think of AI as <strong>a tool that helps humans work smarter</strong>, make better-informed decisions, and solve problems more efficiently.</p>
+      <p class="note">Good results still depend on the quality of the data and how carefully the system is used.</p>
+      <p>For a technical overview, see <a href="https://example.com/ai">this reference link</a> or try the sample code.</p>
+      <pre><code>const model = "transformer"; // code must stay untranslated
+console.log(model);</code></pre>
+    </article>
+  </main>
+</body>
 </html>

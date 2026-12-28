@@ -35,31 +35,6 @@ function normalizeDisplayMode(value) {
   return DISPLAY_MODES.includes(value) ? value : "bilingual";
 }
 
-function normalizeSmartWordCount(value) {
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return 3;
-  return Math.min(30, Math.max(1, Math.round(numeric)));
-}
-
-function normalizeSmartWordLength(value) {
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return 10;
-  return Math.min(100, Math.max(1, Math.round(numeric)));
-}
-
-function modeHintText() {
-  const mode = normalizeDisplayMode(settings.displayMode);
-  if (mode === "only") return "仅显示译文，原文内容会暂时隐藏。";
-  if (mode === "smart") {
-    const count = normalizeSmartWordCount(settings.smartWordCount);
-    const length = normalizeSmartWordLength(settings.smartWordLength);
-    return settings.smartShortMode === "translate"
-      ? `连续不超过 ${count} 个单词且每个单词长度小于 ${length} 时只显示译文，其余双语对照。`
-      : `连续不超过 ${count} 个单词且每个单词长度小于 ${length} 时保持原文，其余双语对照。`;
-  }
-  return "译文显示在原文下方，原文保持不变。";
-}
-
 function siteMatchesRule(hostname, rule) {
   const host = String(hostname || "").toLowerCase();
   const clean = String(rule || "")
@@ -130,14 +105,13 @@ function syncControls() {
     tab.setAttribute("aria-selected", selected ? "true" : "false");
     tab.tabIndex = selected ? 0 : -1;
   }
-  $("mode-hint").textContent = modeHintText();
   renderAutoTranslate();
 }
 
 function statusForPage() {
   const state = pageInfo.state;
   if (!isConfigured(settings)) {
-    return { text: "尚未配置 DeepSeek API Key", tone: "error" };
+    return { text: "", tone: "" };
   }
   if (!pageInfo.supported) {
     return { text: "浏览器内置页或受保护页面无法翻译。", tone: "muted" };
@@ -150,7 +124,7 @@ function statusForPage() {
     return { text: `翻译失败：${state.error || "未知错误"}`, tone: "error" };
   }
   if (state.active) {
-    return { text: `已翻译 ${state.done} 段，可随时恢复原文。`, tone: "" };
+    return { text: `已翻译 ${state.done} 段`, tone: "" };
   }
   return { text: "", tone: "" };
 }
@@ -162,7 +136,7 @@ function renderAction() {
   button.removeAttribute("data-busy");
 
   if (!isConfigured(settings)) {
-    button.textContent = "去设置 API Key";
+    button.textContent = settings.providerMode === "backend" ? "设置后台地址" : "设置 API Key";
     return;
   }
   if (!pageInfo.supported) {

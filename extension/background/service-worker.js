@@ -17,7 +17,7 @@ function setupContextMenus() {
     chrome.contextMenus.create(
       {
         id: MENU_SELECTION,
-        title: "用双语镜翻译：“%s”",
+        title: "翻译“%s”",
         contexts: ["selection"]
       },
       () => void chrome.runtime.lastError
@@ -25,7 +25,7 @@ function setupContextMenus() {
     chrome.contextMenus.create(
       {
         id: MENU_PAGE,
-        title: "双语镜：翻译 / 恢复当前页面",
+        title: "翻译 / 恢复当前页面",
         contexts: ["page"]
       },
       () => void chrome.runtime.lastError
@@ -33,7 +33,7 @@ function setupContextMenus() {
     chrome.contextMenus.create(
       {
         id: MENU_SETTINGS,
-        title: "双语镜：设置…",
+        title: "海盐翻译设置",
         contexts: ["action"]
       },
       () => void chrome.runtime.lastError

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 双语镜 optional backend proxy.
+ * 海盐翻译 optional backend proxy.
  *
  * Zero npm dependencies. Holds the real DeepSeek API key when the extension is
  * configured in "backend" mode. The extension's own provider key is never
@@ -93,7 +93,7 @@ export function resolveConfig(env = process.env) {
 export function buildSystemPrompt(targetLang) {
   const label = LANGUAGES[targetLang] || targetLang;
   return [
-    "你是「双语镜」浏览器扩展的专业翻译引擎。",
+    "你是浏览器扩展的专业翻译引擎。",
     `请把用户提供的 JSON 字符串数组中的每一项翻译成 ${label}。`,
     "只做翻译，不解释、不总结、不遗漏。译文要自然、完整、忠实原意。",
     "输入是一个 JSON 字符串数组，输出必须是且只能是 JSON 对象：",
@@ -448,12 +448,12 @@ export function createServer({
 
 async function main() {
   const env = { ...readDotEnv(path.join(HERE, ".env")), ...process.env };
-  const server = createServer({ env, log: (line) => console.log(`[bilingual-lens-backend] ${line}`) });
+  const server = createServer({ env, log: (line) => console.log(`[sea-salt-translate] ${line}`) });
   const config = server.bilingualLensConfig;
   server.listen(config.port, config.host, () => {
-    console.log(`[bilingual-lens-backend] listening on http://${config.host}:${config.port}`);
-    console.log(`[bilingual-lens-backend] model=${config.model} key=${config.apiKey ? "configured" : "MISSING"} token=${config.accessToken ? "required" : "not required"}`);
-    console.log("[bilingual-lens-backend] use Ctrl+C to stop");
+    console.log(`[sea-salt-translate] listening on http://${config.host}:${config.port}`);
+    console.log(`[sea-salt-translate] model=${config.model} key=${config.apiKey ? "configured" : "MISSING"} token=${config.accessToken ? "required" : "not required"}`);
+    console.log("[sea-salt-translate] use Ctrl+C to stop");
   });
   const shutdown = () => {
     server.close(() => process.exit(0));

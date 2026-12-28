@@ -1,7 +1,7 @@
 """Build the store-ready extension zip from ../extension.
 
 Usage: python scripts/package.py
-Output: dist/bilingual-lens-v<version>.zip (+ .sha256)
+Output: dist/sea-salt-translate-v<version>.zip (+ .sha256)
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def main() -> int:
     manifest = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
     version = manifest["version"]
     DIST.mkdir(exist_ok=True)
-    out = DIST / f"bilingual-lens-v{version}.zip"
+    out = DIST / f"sea-salt-translate-v{version}.zip"
     files = sorted(p for p in EXT.rglob("*") if p.is_file())
     included = []
     for path in files:

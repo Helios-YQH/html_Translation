@@ -27,7 +27,7 @@ export class TranslateError extends Error {
  */
 export function buildSystemPrompt(targetLang) {
   return [
-    "你是「双语镜」浏览器扩展的专业翻译引擎。",
+    "你是浏览器扩展的专业翻译引擎。",
     `请把用户提供的 JSON 字符串数组中的每一项翻译成 ${languageLabel(targetLang)}。`,
     "只做翻译，不解释、不总结、不遗漏。译文要自然、完整、忠实原意。",
     "输入是一个 JSON 字符串数组，输出必须是且只能是 JSON 对象：",
